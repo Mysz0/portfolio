@@ -11,6 +11,10 @@ import { PACKS, PALETTES } from './fidgetSprites'
 
 const REPO = 'https://github.com/Mysz0/fidget-knob'
 const README = `${REPO}#readme`
+const LCD_WIRING = [
+  ['VCC', '3V3'], ['GND', 'GND'], ['DIN', 'D10'], ['CLK', 'D2'],
+  ['CS', 'D6'], ['DC', 'D4'], ['RST', 'D5'], ['BL', 'D3'],
+]
 
 // What each gesture does per mode, straight from the firmware
 const GESTURES = [
@@ -153,7 +157,7 @@ export default function FidgetPage() {
             </a>
           </motion.div>
           <motion.p {...rise(0.24)} className="mt-6 text-sm text-[var(--text-muted)]">
-            Open source · No touchscreen · Nothing leaves your home
+            Open source · No touchscreen · Local light control
           </motion.p>
         </header>
 
@@ -240,7 +244,26 @@ export default function FidgetPage() {
           <ol className="max-w-2xl space-y-10 text-[var(--text-body)] leading-relaxed">
             <Step n={1} title="Wire it up">
               <p>
-                Everything hangs off the Xiao. Wire by the <span className="font-mono text-[var(--text)]">D0</span>–<span className="font-mono text-[var(--text)]">D10</span> labels on the board, not the GPIO numbers. The full table and the three pin traps that cost me evenings are in the <A href={`${README}`}>README</A>.
+                Wire the LCD using the labels printed on the Xiao ESP32-C3. These are the confirmed connections from my build.
+              </p>
+              <table className="w-full max-w-sm text-sm text-left">
+                <thead>
+                  <tr className="text-[var(--text)]">
+                    <th scope="col" className="font-medium py-2 pr-6">LCD pin</th>
+                    <th scope="col" className="font-medium py-2">Xiao</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {LCD_WIRING.map(([lcd, xiao]) => (
+                    <tr key={lcd} className="border-t border-[var(--border)]">
+                      <td className="py-2 pr-6">{lcd}</td>
+                      <td className="py-2 font-mono text-[var(--text)]">{xiao}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="text-sm text-[var(--text-body)]">
+                MPU-6050 wiring is coming later, once I’ve checked the connections on the physical build. The software and current wiring notes are in the <A href={README}>README</A>.
               </p>
               <p className="text-sm text-[var(--text-muted)]">
                 Before anything else, flash <span className="font-mono">arduino/LcdTest</span>. If the screen shows colour, the rest is worth debugging.

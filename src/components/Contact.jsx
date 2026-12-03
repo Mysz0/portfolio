@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react'
-import { motion, useSpring, useMotionValue } from 'framer-motion'
+import { useState } from 'react'
+import { motion } from 'framer-motion'
 import WindText from './WindText'
 
 /* Zen input with animated focus underline */
@@ -53,7 +53,6 @@ function ZenInput({ label, name, value, onChange, placeholder, type = 'text', re
 
 export default function Contact() {
   const [formData, setFormData] = useState({ name: '', email: '', message: '' })
-  const buttonSpringY = useSpring(0, { stiffness: 300, damping: 20 })
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value })
@@ -66,32 +65,37 @@ export default function Contact() {
   }
 
   return (
-    <section id="contact" className="relative py-24 sm:py-48 max-w-4xl mx-auto px-6 sm:px-8">
+    <section id="contact" className="relative py-20 sm:py-28 max-w-4xl mx-auto px-6 sm:px-8 border-t border-[var(--border)]">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true }}
-        transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
       >
-        <div className="text-center mb-20">
-          <p className="eyebrow mb-6 justify-center">Connection</p>
-          <WindText className="text-5xl sm:text-7xl heading-accent mb-8">
-            Begin a Dialogue
+        <div className="text-center mb-14">
+          <WindText className="text-5xl sm:text-7xl heading-accent mb-5">
+            Contact
           </WindText>
-          <p className="text-[var(--text-body)] text-lg max-w-lg mx-auto font-light leading-relaxed">
-            Every good garden was once a conversation
-            between two people. Let's start ours.
+          <p className="text-[var(--text-body)] text-base max-w-md mx-auto font-light leading-relaxed">
+            Email{' '}
+            <a
+              href="mailto:dev@hyruki.cc"
+              className="text-[var(--text)] underline underline-offset-4 decoration-[var(--border-hover)] hover:decoration-[var(--text)] transition-colors"
+            >
+              dev@hyruki.cc
+            </a>{' '}
+            or send a note below.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="grid gap-12 max-w-2xl mx-auto">
-          <div className="grid sm:grid-cols-2 gap-12">
+        <form onSubmit={handleSubmit} className="grid gap-10 max-w-2xl mx-auto">
+          <div className="grid sm:grid-cols-2 gap-10">
             <ZenInput
               label="Name"
               name="name"
               value={formData.name}
               onChange={handleChange}
-              placeholder="How should I address you?"
+              placeholder="Your name"
               required
             />
             <ZenInput
@@ -99,7 +103,7 @@ export default function Contact() {
               name="email"
               value={formData.email}
               onChange={handleChange}
-              placeholder="Where should I reply?"
+              placeholder="you@example.com"
               type="email"
               required
             />
@@ -109,11 +113,11 @@ export default function Contact() {
             name="message"
             value={formData.message}
             onChange={handleChange}
-            placeholder="What are we building together?"
+            placeholder="What's on your mind?"
             as="textarea"
             required
           />
-          <div className="pt-8">
+          <div className="pt-4">
             <motion.button
               type="submit"
               className="btn-primary w-full sm:w-auto"
@@ -121,7 +125,7 @@ export default function Contact() {
               whileTap={{ y: 1, scale: 0.98 }}
               transition={{ type: 'spring', stiffness: 400, damping: 15 }}
             >
-              <span>Send Message</span>
+              <span>Send</span>
             </motion.button>
           </div>
         </form>

@@ -79,24 +79,21 @@ const fragmentShader = `
     float t = uTime * 0.018;
     float s = uScroll;
 
-    // ── 3 octaves — same structure as before ──
+    // ── 2 octaves of background haze ──
     float n1 = snoise(vec3(uv * 1.2, t));
     float n2 = snoise(vec3(uv * 2.4 + 7.0, t * 0.8));
-    float n3 = snoise(vec3(uv * 5.0 + 15.0, t * 0.5));
-    float noise = (n1 * 0.55 + n2 * 0.3 + n3 * 0.15) * 0.5 + 0.5;
+    float noise = (n1 * 0.65 + n2 * 0.35) * 0.5 + 0.5;
 
     // ── Section zones (gaussian blobs along scroll) ──
-    float zAbout    = exp(-pow((s - 0.20) * 5.0, 2.0));
-    float zProjects = exp(-pow((s - 0.40) * 5.0, 2.0));
-    float zSetup    = exp(-pow((s - 0.60) * 5.0, 2.0));
-    float zContact  = exp(-pow((s - 0.88) * 5.0, 2.0));
+    float zProjects  = exp(-pow((s - 0.34) * 4.5, 2.0));
+    float zKeyboards = exp(-pow((s - 0.64) * 5.0, 2.0));
+    float zContact   = exp(-pow((s - 0.88) * 5.0, 2.0));
 
     // Contrast: 0 = flat, 1 = more tonal separation
     float contrast = 0.0;
-    contrast += zAbout    * 0.4;
-    contrast += zProjects * 0.7;
-    contrast += zSetup    * 0.3;
-    contrast += zContact  * 0.2;
+    contrast += zProjects  * 0.7;
+    contrast += zKeyboards * 0.3;
+    contrast += zContact   * 0.2;
     contrast = clamp(contrast, 0.0, 1.0);
 
     // Accent intensity (subtle ink bleed)
@@ -120,10 +117,6 @@ const fragmentShader = `
     float band = exp(-pow((uv.y - s) * 2.5, 2.0));
     base += vec3(0.025, 0.025, 0.024) * band * (0.4 + contrast * 0.6);
 
-    // ── Slow horizontal drift ──
-    float drift = snoise(vec3(uv.x * 2.0 + s * 2.0, uv.y * 1.0, t * 0.5)) * 0.5 + 0.5;
-    base += vec3(0.018, 0.018, 0.017) * drift * (0.3 + contrast * 0.7);
-
     // ── Moon in the night haze ──
     // Screen-space so it stays round; sinks only slightly over the page
     vec2 suv = gl_FragCoord.xy / uRes;
@@ -136,27 +129,26 @@ const fragmentShader = `
     float aa = 1.5 / uRes.y * uDpr;
     float disc = smoothstep(R + aa, R - aa, md);
 
-    // Surface: faint maria + limb darkening
-    float maria = snoise(vec3(md2 * 16.0, 1.7)) * 0.5 + 0.5;
-    float fine = snoise(vec3(md2 * 42.0, 4.2)) * 0.5 + 0.5;
-    float limb = sqrt(max(0.0, 1.0 - (md / R) * (md / R)));
-    vec3 moonCol = vec3(0.92, 0.89, 0.82);
-    vec3 surface = moonCol * (0.72 + 0.28 * limb) * (0.80 + 0.14 * (1.0 - maria) + 0.06 * fine);
-
-    // Cloud layer drifting across the sky
+    // Cloud layer drifting across the sky (2 octaves)
     vec2 cp = vec2(sp.x * 1.4 - uTime * 0.012, sp.y * 3.2);
-    float cn = snoise(vec3(cp, t * 0.6)) * 0.55
-             + snoise(vec3(cp * 2.1 + 3.0, t)) * 0.3
-             + snoise(vec3(cp * 4.6 + 9.0, t * 1.4)) * 0.15;
+    float cn = snoise(vec3(cp, t * 0.6)) * 0.65
+             + snoise(vec3(cp * 2.3 + 3.0, t)) * 0.35;
     float cloud = smoothstep(0.05, 0.6, cn);
+
+    // Surface noise only runs on pixels inside the moon disc (~1% of viewport)
+    vec3 moonCol = vec3(0.92, 0.89, 0.82);
+    if (disc > 0.001) {
+      float maria = snoise(vec3(md2 * 16.0, 1.7)) * 0.5 + 0.5;
+      float fine = snoise(vec3(md2 * 42.0, 4.2)) * 0.5 + 0.5;
+      float limb = sqrt(max(0.0, 1.0 - (md / R) * (md / R)));
+      vec3 surface = moonCol * (0.72 + 0.28 * limb) * (0.80 + 0.14 * (1.0 - maria) + 0.06 * fine);
+      float moonVis = disc * (1.0 - cloud * 0.85);
+      base = mix(base, surface, moonVis * 0.62);
+    }
 
     // Moonlight: tight bloom + wide atmospheric halo
     float bloom = exp(-md * md * 160.0);
     float halo = exp(-md * md * 14.0);
-
-    // Clouds hide the disc but catch its light at their edges
-    float moonVis = disc * (1.0 - cloud * 0.85);
-    base = mix(base, surface, moonVis * 0.62);
     base += moonCol * (bloom * 0.07 + halo * 0.05) * (1.0 - cloud * 0.4);
     base += moonCol * cloud * exp(-md * md * 5.0) * 0.07;
     base += vec3(0.010, 0.010, 0.009) * cloud;
@@ -188,12 +180,23 @@ function Scene() {
   const dprSynced = useRef(false)
 
   useEffect(() => {
-    const onScroll = () => {
-      const h = document.documentElement.scrollHeight - window.innerHeight
-      scrollRef.current = h > 0 ? window.scrollY / h : 0
+    let maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
+    const updateMax = () => {
+      maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
     }
+    const onScroll = () => {
+      scrollRef.current = Math.min(1, Math.max(0, window.scrollY / maxScroll))
+    }
+    const ro = new ResizeObserver(updateMax)
+    ro.observe(document.documentElement)
+    window.addEventListener('resize', updateMax, { passive: true })
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    onScroll()
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', updateMax)
+      window.removeEventListener('scroll', onScroll)
+    }
   }, [])
 
   const uniforms = useMemo(() => ({
@@ -252,20 +255,33 @@ function Scene() {
   )
 }
 
-/* Haze moves slowly — 30fps is indistinguishable and halves GPU time */
-function Throttle({ fps = 30 }) {
+/* Haze moves slowly — 24fps is indistinguishable and cuts GPU time */
+function Throttle({ fps = 24 }) {
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
-    let id
+    let id = null
     let last = 0
+    const interval = 1000 / fps - 2
     const loop = (now) => {
       id = requestAnimationFrame(loop)
-      if (now - last < 1000 / fps - 2) return
+      if (now - last < interval) return
       last = now
       invalidate()
     }
-    id = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(id)
+    const onVis = () => {
+      if (document.hidden) {
+        if (id) { cancelAnimationFrame(id); id = null }
+      } else if (!id) {
+        last = 0
+        id = requestAnimationFrame(loop)
+      }
+    }
+    if (!document.hidden) id = requestAnimationFrame(loop)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      if (id) cancelAnimationFrame(id)
+      document.removeEventListener('visibilitychange', onVis)
+    }
   }, [invalidate, fps])
   return null
 }
@@ -276,8 +292,8 @@ export default function ShaderBackground() {
     <div className="fixed inset-0 z-0 pointer-events-none">
       <Canvas
         camera={{ position: [0, 0, 5], fov: 45 }}
-        gl={{ alpha: false, antialias: false, powerPreference: 'high-performance' }}
-        dpr={1}
+        gl={{ alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }}
+        dpr={0.75}
         frameloop="demand"
       >
         <Suspense fallback={null}>

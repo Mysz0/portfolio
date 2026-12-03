@@ -11,10 +11,10 @@ import { gust } from './wind'
    Self-pausing rAF loop — stops when no streaks remain.
    Skips on reduced motion.                                   */
 
-const PAPER = [237, 232, 223]
-const INK = [183, 55, 46]  // --accent
+const PAPER = '237, 232, 223'
+const INK = '183, 55, 46'  // --accent
 const GUST_THRESHOLD = 2.2  // px/ms
-const MAX_STREAKS = 220
+const MAX_STREAKS = 80
 
 export default function WindGust() {
   const canvasRef = useRef(null)
@@ -26,25 +26,25 @@ export default function WindGust() {
     if (!canvas) return
     const ctx = canvas.getContext('2d')
     const streaks = []
+    let w = 0
+    let h = 0
     let rafId = null
     let lastY = window.scrollY
     let lastT = performance.now()
     let velocity = 0  // smoothed, px/ms, + = scrolling down
 
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      canvas.width = window.innerWidth * dpr
-      canvas.height = window.innerHeight * dpr
-      canvas.style.width = `${window.innerWidth}px`
-      canvas.style.height = `${window.innerHeight}px`
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      w = window.innerWidth
+      h = window.innerHeight
+      canvas.width = w
+      canvas.height = h
+      canvas.style.width = `${w}px`
+      canvas.style.height = `${h}px`
     }
     resize()
     window.addEventListener('resize', resize, { passive: true })
 
     function spawn(count, v) {
-      const w = window.innerWidth
-      const h = window.innerHeight
       const dir = Math.sign(v)
       const force = Math.min(Math.abs(v), 12)
       for (let i = 0; i < count && streaks.length < MAX_STREAKS; i++) {
@@ -58,9 +58,9 @@ export default function WindGust() {
           curl: 0.4 + Math.random() * 1.2,
           life: 0,
           maxLife: 380 + Math.random() * 420,
-          width: Math.random() < 0.15 ? 1.5 : 0.75,
+          width: Math.random() < 0.15 ? 1.4 : 0.8,
           color: Math.random() < 0.08 ? INK : PAPER,
-          alpha: 0.18 + Math.random() * 0.32,
+          alpha: 0.16 + Math.random() * 0.28,
         })
       }
     }
@@ -91,7 +91,7 @@ export default function WindGust() {
       frameT = now
       const step = dt / 16.67
 
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.clearRect(0, 0, w, h)
       ctx.lineCap = 'round'
 
       for (let i = streaks.length - 1; i >= 0; i--) {
@@ -102,20 +102,15 @@ export default function WindGust() {
           continue
         }
         const k = p.life / p.maxLife
-        // Curl: sideways wobble that grows as the gust loses steam
         const wobble = Math.sin(p.phase + p.life * 0.012) * p.curl * (0.3 + k) * 2
         p.x += p.vx * step
         p.y += (p.vy * (1 - k * 0.6) + wobble) * step
 
-        // Fade in fast, out slow
         const a = p.alpha * Math.min(k * 6, 1) * (1 - k) * (1 - k)
         const tailX = p.x - p.vx * p.len * 6
         const tailY = p.y - p.vy * p.len * 6
 
-        const grad = ctx.createLinearGradient(tailX, tailY, p.x, p.y)
-        grad.addColorStop(0, `rgba(${p.color[0]}, ${p.color[1]}, ${p.color[2]}, 0)`)
-        grad.addColorStop(1, `rgba(${p.color[0]}, ${p.color[1]}, ${p.color[2]}, ${a})`)
-        ctx.strokeStyle = grad
+        ctx.strokeStyle = `rgba(${p.color}, ${a.toFixed(3)})`
         ctx.lineWidth = p.width
         ctx.beginPath()
         ctx.moveTo(tailX, tailY)
@@ -124,7 +119,7 @@ export default function WindGust() {
       }
 
       if (streaks.length === 0) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        ctx.clearRect(0, 0, w, h)
         rafId = null
         return
       }

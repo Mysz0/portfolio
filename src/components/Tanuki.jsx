@@ -101,8 +101,10 @@ const fragmentShader = `
     float stone = sdEll(p - vec3(0.05, -0.17, -0.05), vec3(0.95, 0.3, 0.78));
     stone = smin(stone, sdEll(p - vec3(-0.62, -0.26, 0.36), vec3(0.45, 0.24, 0.4)), 0.1);
     stone = smin(stone, sdEll(p - vec3(0.7, -0.27, 0.3), vec3(0.32, 0.18, 0.3)), 0.08);
-    // Big lumps for an irregular outline, fine grit on top
-    stone += (noise(p * 1.7 + 4.0) - 0.5) * 0.16 + (noise(p * 5.5) - 0.5) * 0.035;
+    // Only evaluate 3D stone noise near the rock surface (skips 2 noise calls on ~90% of steps)
+    if (stone < 0.25) {
+      stone += (noise(p * 1.7 + 4.0) - 0.5) * 0.16 + (noise(p * 5.5) - 0.5) * 0.035;
+    }
 
     // Body: breathes and squashes from the ground up
     vec3 b = p;
@@ -195,12 +197,12 @@ const fragmentShader = `
     float tMin = t;
     vec2 res = vec2(1.0);
     bool hit = false;
-    for (int i = 0; i < 96; i++) {
+    for (int i = 0; i < 64; i++) {
       res = map(toModel(ro + rd * t));
       best = min(best, res.x / t);
       if (res.x < dmin) { dmin = res.x; tMin = t; }
-      if (res.x < 0.0008 * t) { hit = true; break; }
-      t += res.x * 0.75;
+      if (res.x < 0.0014 * t) { hit = true; break; }
+      t += res.x * 0.85;
       if (t > tEnd) break;
     }
     float alpha = hit ? 1.0 : 1.0 - smoothstep(0.0, pix * 1.6, best);
@@ -259,6 +261,7 @@ const MOON_YAW = -0.2     // the moon sits up and to its left
 const rand = (a, b) => a + Math.random() * (b - a)
 
 function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
+  const matRef = useRef(null)
   const uniforms = useMemo(() => ({
     uRes: { value: new THREE.Vector2(1, 1) },
     uTime: { value: 0 },
@@ -287,7 +290,8 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
   })
 
   useFrame((state) => {
-    const u = uniforms
+    const u = matRef.current?.uniforms
+    if (!u) return
     const b = s.current
     // Own clock: R3F's state.clock can reset, which would strand every timer
     // below (blinks, ear flicks, idle looks) far in the future
@@ -306,7 +310,7 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
 
     // ── Where to look ──
     const m = mouseRef.current
-    const cursorLive = performance.now() - m.last < 3000
+    const cursorLive = performance.now() - m.last < 3500
     let yawT
     let pitchT
     let rollT = Math.sin(t * 0.3) * 0.025
@@ -315,8 +319,10 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
       pitchT = -0.08
       rollT = 0.14
     } else if (cursorLive) {
-      yawT = THREE.MathUtils.clamp(m.x * 1.2, -0.8, 0.9)
-      pitchT = THREE.MathUtils.clamp(-0.18 + m.y * 0.35, -0.5, 0.0)
+      // Full-viewport normalized cursor (-1..+1): turns smoothly across the whole screen
+      yawT = THREE.MathUtils.clamp(-0.1 + m.x * 1.25, -1.35, 1.25)
+      pitchT = THREE.MathUtils.clamp(-0.2 + m.y * 0.38, -0.58, 0.18)
+      rollT = THREE.MathUtils.clamp(m.x * 0.14, -0.15, 0.15)
     } else {
       // Idle: rests looking out; now and then a slow look up at the moon,
       // or a glance around, then back to resting
@@ -344,14 +350,14 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
       }
     }
 
-    // Critically damped springs: reacting to you is quick, idle drifting stays soft
-    const stiff = happy || hoverRef.current ? 40 : 7
+    // Critically damped springs: crisp when tracking cursor or happy, soft when drifting idle
+    const stiff = happy || hoverRef.current ? 42 : cursorLive ? 26 : 7
     const damp = 2 * Math.sqrt(stiff)
     b.yawV += ((yawT - b.yaw) * stiff - b.yawV * damp) * dt
     b.yaw += b.yawV * dt
     b.pitchV += ((pitchT - b.pitch) * stiff - b.pitchV * damp) * dt
     b.pitch += b.pitchV * dt
-    b.roll += (rollT - b.roll) * (1 - Math.exp(-dt * 1.5))
+    b.roll += (rollT - b.roll) * (1 - Math.exp(-dt * (cursorLive ? 6 : 1.5)))
     u.uYaw.value = b.yaw
     u.uPitch.value = b.pitch
     u.uRoll.value = b.roll
@@ -411,6 +417,7 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
     <mesh frustumCulled={false}>
       <planeGeometry args={[2, 2]} />
       <shaderMaterial
+        ref={matRef}
         vertexShader={vertexShader}
         fragmentShader={fragmentShader}
         uniforms={uniforms}
@@ -422,20 +429,39 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
   )
 }
 
-/* Renders only while on screen. The canvas stays in 'demand' mode and is
-   invalidated every animation frame while visible, instead of toggling
-   frameloop (which resets R3F's clock and restarts its loop). */
-function RenderWhileVisible({ visibleRef }) {
+/* Renders only while on screen: 48fps while tracking cursor/hover, 24fps when idle, stopped when offscreen/hidden. */
+function RenderWhileVisible({ visible, mouseRef, hoverRef, happyRef }) {
   const invalidate = useThree((st) => st.invalidate)
   useEffect(() => {
-    let id
-    const loop = () => {
+    if (!visible) return
+    let id = null
+    let last = 0
+    const loop = (now) => {
       id = requestAnimationFrame(loop)
-      if (visibleRef.current) invalidate()
+      const active =
+        hoverRef.current ||
+        happyRef.current ||
+        performance.now() - mouseRef.current.last < 3500
+      const interval = active ? 1000 / 48 - 2 : 1000 / 24 - 2
+      if (now - last < interval) return
+      last = now
+      invalidate()
     }
-    id = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(id)
-  }, [invalidate, visibleRef])
+    const onVis = () => {
+      if (document.hidden) {
+        if (id) { cancelAnimationFrame(id); id = null }
+      } else if (!id) {
+        last = 0
+        id = requestAnimationFrame(loop)
+      }
+    }
+    if (!document.hidden) id = requestAnimationFrame(loop)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      if (id) cancelAnimationFrame(id)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [invalidate, visible, mouseRef, hoverRef, happyRef])
   return null
 }
 
@@ -466,7 +492,7 @@ export default function Tanuki() {
   const happyRef = useRef(false)
   const petRef = useRef(0)  // timestamp until which a click keeps it pleased
   const mouseRef = useRef({ x: 0, y: 0, last: -Infinity })
-  const visibleRef = useRef(true)
+  const [visible, setVisible] = useState(true)
   // Bumped to remount the canvas if the browser drops its WebGL context
   const [glKey, setGlKey] = useState(0)
   const [happy, setHappy] = useState(false)
@@ -475,24 +501,30 @@ export default function Tanuki() {
   useEffect(() => {
     const el = wrapRef.current
     if (!el) return
-    const observer = new IntersectionObserver(([e]) => { visibleRef.current = e.isIntersecting }, { threshold: 0 })
+    let isVis = true
+    const observer = new IntersectionObserver(([e]) => {
+      isVis = e.isIntersecting
+      setVisible(isVis)
+    }, { threshold: 0 })
     observer.observe(el)
 
-    // Cursor relative to the tanuki's head, roughly -1..1 across the viewport
+    // Full-viewport normalized cursor (-1..+1) so the tanuki tracks smoothly everywhere on screen
     const onMove = (e) => {
-      const r = el.getBoundingClientRect()
-      mouseRef.current.x = (e.clientX - (r.left + r.width / 2)) / window.innerWidth * 2
-      mouseRef.current.y = (e.clientY - (r.top + r.height * 0.3)) / window.innerHeight * 2
+      if (!isVis) return
+      const w = window.innerWidth || 1
+      const h = window.innerHeight || 1
+      mouseRef.current.x = (e.clientX / w) * 2 - 1
+      mouseRef.current.y = (e.clientY / h) * 2 - 1
       mouseRef.current.last = performance.now()
     }
-    window.addEventListener('mousemove', onMove, { passive: true })
+    window.addEventListener('pointermove', onMove, { passive: true })
     const offHappy = onTanukiHappy((v) => {
       happyRef.current = v
       setHappy(v)
     })
     return () => {
       observer.disconnect()
-      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('pointermove', onMove)
       offHappy()
     }
   }, [])
@@ -518,8 +550,8 @@ export default function Tanuki() {
     >
       <Canvas
         key={glKey}
-        dpr={[1, 1.5]}
-        gl={{ alpha: true, antialias: false }}
+        dpr={1}
+        gl={{ alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }}
         frameloop="demand"
         onCreated={({ gl }) => {
           gl.domElement.addEventListener('webglcontextlost', (e) => {
@@ -534,7 +566,7 @@ export default function Tanuki() {
         }}
       >
         <TanukiShader hoverRef={hoverRef} mouseRef={mouseRef} happyRef={happyRef} petRef={petRef} />
-        <RenderWhileVisible visibleRef={visibleRef} />
+        <RenderWhileVisible visible={visible} mouseRef={mouseRef} hoverRef={hoverRef} happyRef={happyRef} />
       </Canvas>
       <JoyLines show={happy} />
       {hearts.map((h) => <Heart key={h.id} x={h.x} />)}

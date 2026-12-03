@@ -135,29 +135,46 @@ export default function KanjiStrokes({ rhythmRef, className = '' }) {
       return
     }
 
-    // Visibility observer — pause rAF when offscreen
-    const isVisibleRef = { current: true }
-    let pollId = null
+    // Properly pause/resume rAF when offscreen or tab is hidden (no polling timers)
+    let isVisible = true
+    const cachedPaths = paths
+    const prevStates = new Array(STROKE_TIMINGS.length).fill('')
+    let lastDraw = 0
+    const interval = 1000 / 30 - 2
+
+    function start() {
+      if (animRef.current || !isVisible || document.hidden) return
+      animRef.current = requestAnimationFrame(tick)
+    }
+
+    function stop() {
+      if (animRef.current) {
+        cancelAnimationFrame(animRef.current)
+        animRef.current = null
+      }
+    }
+
     const observer = new IntersectionObserver(
-      ([entry]) => { isVisibleRef.current = entry.isIntersecting },
-      { threshold: 0, rootMargin: '200px' },
+      ([entry]) => {
+        isVisible = entry.isIntersecting
+        if (isVisible) start()
+        else stop()
+      },
+      { threshold: 0, rootMargin: '120px' },
     )
     observer.observe(containerRef.current)
 
-    // Cache querySelectorAll result (stable after mount)
-    const cachedPaths = paths
+    const onVis = () => { if (document.hidden) stop(); else start() }
+    document.addEventListener('visibilitychange', onVis)
 
     function tick(now) {
-      if (!isVisibleRef.current) {
-        // Offscreen: stop rAF, poll via setTimeout
+      if (!isVisible || document.hidden) {
         animRef.current = null
-        pollId = setTimeout(() => {
-          animRef.current = requestAnimationFrame(tick)
-        }, 500)
         return
       }
-
       animRef.current = requestAnimationFrame(tick)
+      if (now - lastDraw < interval) return
+      lastDraw = now
 
       if (!containerRef.current || !rhythmRef?.current) return
 
@@ -172,42 +189,42 @@ export default function KanjiStrokes({ rhythmRef, className = '' }) {
         if (!len) continue
 
         if (ct >= st.drawStart && ct < st.drawEnd) {
-          /* ── Drawing phase ── */
           const progress = smoothstep((ct - st.drawStart) / (st.drawEnd - st.drawStart))
           path.style.strokeDashoffset = String(len * (1 - progress))
           path.style.opacity = '1'
           path.style.transform = 'scale(1)'
+          prevStates[i] = 'draw'
         } else if (ct >= st.drawEnd && ct < st.evapStart) {
-          /* ── Rest phase — fully visible ── */
-          path.style.strokeDashoffset = '0'
-          path.style.opacity = '1'
-          path.style.transform = 'scale(1)'
+          if (prevStates[i] !== 'rest') {
+            path.style.strokeDashoffset = '0'
+            path.style.opacity = '1'
+            path.style.transform = 'scale(1)'
+            prevStates[i] = 'rest'
+          }
         } else if (ct >= st.evapStart && ct < st.evapEnd) {
-          /* ── Evaporation: one continuous curve — a soft swell, then the
-             stroke drifts up, shrinks and fades. No phase hand-off, so
-             nothing snaps mid-way. ── */
           const progress = (ct - st.evapStart) / (st.evapEnd - st.evapStart)
-          const swell = Math.sin(Math.min(progress / 0.3, 1) * Math.PI / 2)  // ease-out to 1
+          const swell = Math.sin(Math.min(progress / 0.3, 1) * Math.PI / 2)
           const settle = smoothstep((progress - 0.2) / 0.8)
           const scale = 1 + swell * 0.1 - settle * 0.22
           const drift = -6 * settle
           path.style.transform = `translateY(${drift.toFixed(2)}px) scale(${scale.toFixed(4)})`
           path.style.opacity = String((1 - settle).toFixed(4))
           path.style.strokeDashoffset = '0'
-        } else {
-          /* ── Hidden (before draw or after evaporation) ── */
+          prevStates[i] = 'evap'
+        } else if (prevStates[i] !== 'hidden') {
           path.style.strokeDashoffset = String(len)
           path.style.opacity = '0'
           path.style.transform = 'scale(1)'
+          prevStates[i] = 'hidden'
         }
       }
     }
 
-    animRef.current = requestAnimationFrame(tick)
+    start()
     return () => {
-      if (animRef.current) cancelAnimationFrame(animRef.current)
-      if (pollId) clearTimeout(pollId)
+      stop()
       observer.disconnect()
+      document.removeEventListener('visibilitychange', onVis)
     }
   }, [rhythmRef])
 

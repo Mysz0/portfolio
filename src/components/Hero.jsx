@@ -6,9 +6,6 @@ import { setTanukiHappy } from './tanukiMood'
 
 const Tanuki = lazy(() => import('./Tanuki'))
 
-// Split subtitle into words for word-by-word breathing
-const SUBTITLE_WORDS = 'Crafting quiet interfaces where every element earns its place, like stones in a garden.'.split(' ')
-
 export default function Hero() {
   const ref = useRef(null)
   const { scrollYProgress } = useScroll({
@@ -60,38 +57,22 @@ export default function Hero() {
           </WindText>
         </motion.div>
 
-        {/* Subtitle — word-by-word autonomous breathing */}
+        {/* Subtitle */}
         <motion.p
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 2, delay: 0.8 }}
-          className="text-lg sm:text-xl text-[var(--text-body)] mb-20 leading-relaxed max-w-md mx-auto font-light"
-          aria-label="Crafting quiet interfaces where every element earns its place, like stones in a garden."
+          transition={{ duration: 1.2, delay: 0.6 }}
+          className="text-lg sm:text-xl text-[var(--text-body)] mb-12 leading-relaxed max-w-md mx-auto font-light"
         >
-          {SUBTITLE_WORDS.map((word, i) => (
-            <span
-              key={i}
-              className="word-breathe"
-              style={{
-                '--word-duration': `${6 + (i * 1.3) % 4}s`,
-                '--word-delay': `${-(i * 1.1 + i * i * 0.2)}s`,
-                '--word-base': `${0.52 + (i % 4) * 0.06}`,
-                '--word-peak': `${0.82 + (i % 3) * 0.06}`,
-                '--word-drift': `${-0.5 - (i % 3) * 0.4}px`,
-                marginRight: '0.3em',
-              }}
-            >
-              {word}
-            </span>
-          ))}
+          Apps, web tools, and small hardware.
         </motion.p>
 
         {/* CTA buttons */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 1, delay: 1.4 }}
-          className="flex items-center justify-center gap-8 flex-wrap"
+          transition={{ duration: 1, delay: 0.9 }}
+          className="flex items-center justify-center gap-6 flex-wrap"
         >
           <motion.a
             href="#projects"
@@ -100,7 +81,7 @@ export default function Hero() {
             whileTap={{ y: 1, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 400, damping: 15 }}
           >
-            <span>View Works</span>
+            <span>Projects</span>
           </motion.a>
           <motion.a
             href="#contact"
@@ -113,7 +94,7 @@ export default function Hero() {
             whileTap={{ y: 1, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 400, damping: 15 }}
           >
-            Say Hello
+            Contact
           </motion.a>
         </motion.div>
       </motion.div>

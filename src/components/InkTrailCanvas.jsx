@@ -37,12 +37,17 @@ export default function InkTrailCanvas() {
     let rafId = null
     let last = 0
 
+    let w = 0
+    let h = 0
+
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      canvas.width = window.innerWidth * dpr
-      canvas.height = window.innerHeight * dpr
-      canvas.style.width = `${window.innerWidth}px`
-      canvas.style.height = `${window.innerHeight}px`
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
+      w = window.innerWidth
+      h = window.innerHeight
+      canvas.width = w * dpr
+      canvas.height = h * dpr
+      canvas.style.width = `${w}px`
+      canvas.style.height = `${h}px`
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
     resize()
@@ -66,7 +71,7 @@ export default function InkTrailCanvas() {
     function handleMouseLeave() {
       active = false
       points.length = 0
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.clearRect(0, 0, w, h)
     }
 
     // Catmull-Rom through the history for an even, kink-free path
@@ -107,7 +112,7 @@ export default function InkTrailCanvas() {
       const drop = moved ? Math.max(points.length - MAX_POINTS, 0) : 2
       if (drop) points.splice(0, Math.min(drop, points.length))
 
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.clearRect(0, 0, w, h)
 
       if (points.length < 2) {
         if (!moved) {

@@ -1,105 +1,8 @@
-import { useState, useRef, useEffect, useMemo, Fragment, lazy, Suspense } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowRight } from 'lucide-react'
 import WindText from './WindText'
-
-const CdFlow = lazy(() => import('./CdFlow'))
-
-/* ── Occult character set for demon-scramble ──────────── */
-const OCCULT_CHARS = [
-  // Elder Futhark runes
-  'ᚠ', 'ᚢ', 'ᚦ', 'ᚨ', 'ᚱ', 'ᚲ', 'ᚷ', 'ᚹ', 'ᚺ', 'ᚾ', 'ᛁ', 'ᛃ', 'ᛇ', 'ᛈ', 'ᛉ', 'ᛊ', 'ᛏ', 'ᛒ', 'ᛗ', 'ᛚ', 'ᛜ', 'ᛞ', 'ᛟ',
-  // Dark kanji
-  '亡', '魂', '鬼', '邪', '闇', '影', '夢', '幽', '冥', '呪',
-  // Occult symbols
-  'ψ', 'Ω', 'ξ', 'ζ', '∞', '◊', '☽',
-]
-
-/* ── DemonText V3 — pure CSS transition crossfade ─────────
-   Real characters rendered transparent (hold layout, zero reflow).
-   Occult chars overlaid via ::before { content: attr(data-occult) }.
-   IntersectionObserver adds 'demon-reveal' class → CSS transitions
-   stagger left-to-right, crossfading occult→real like wind.
-   Module-level Set tracks already-revealed texts so tab switches
-   don't replay the animation. */
-
-const revealedTexts = new Set()
-
-function DemonText({ text }) {
-  const containerRef = useRef(null)
-  const alreadyRevealed = revealedTexts.has(text)
-
-  // Stable computation: assign one occult char per non-space char + stagger delays
-  const charData = useMemo(() => {
-    let nonSpaceCount = 0
-    const words = text.split(' ')
-    return words.map((word) =>
-      word.split('').map((ch) => ({
-        ch,
-        occult: OCCULT_CHARS[Math.floor(Math.random() * OCCULT_CHARS.length)],
-        delay: nonSpaceCount++ * 30, // 30ms stagger per non-space char
-      }))
-    )
-  }, [text])
-
-  useEffect(() => {
-    const el = containerRef.current
-    if (!el) return
-
-    // Already played once — show revealed instantly, no animation
-    if (revealedTexts.has(text)) {
-      el.classList.add('demon-reveal')
-      return
-    }
-
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          observer.disconnect()
-          revealedTexts.add(text)
-          if (prefersReduced) {
-            el.classList.add('demon-reveal')
-            return
-          }
-          // Delay to sync with parent AnimatePresence fade-in
-          setTimeout(() => el.classList.add('demon-reveal'), 500)
-        }
-      },
-      { threshold: 0.15 },
-    )
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [text])
-
-  return (
-    <span ref={containerRef} className={`demon-text${alreadyRevealed ? ' demon-reveal' : ''}`}>
-      {charData.map((word, wIdx) => (
-        <Fragment key={wIdx}>
-          <span style={{ display: 'inline-block', whiteSpace: 'nowrap' }}>
-            {word.map((d, cIdx) => (
-              <span
-                key={cIdx}
-                className="demon-char"
-                data-occult={d.occult}
-                style={alreadyRevealed ? undefined : { '--demon-d': `${d.delay}ms` }}
-              >
-                {d.ch}
-              </span>
-            ))}
-          </span>
-          {wIdx < charData.length - 1 && ' '}
-        </Fragment>
-      ))}
-    </span>
-  )
-}
-
-/* ── The CDs ───────────────────────────────────────────────
-   Every project is a CD in a 3D picker (CdFlow). Covers are the
-   real app icons and a screenshot of this site; the two web tools
-   get covers set in their own sites' type (cdArt.js).         */
+import ProjectDeck from './ProjectDeck'
 
 const projects = [
   {
@@ -114,9 +17,7 @@ const projects = [
     tech: ['React', 'Three.js', 'Framer Motion'],
     link: 'https://urbnradar.com',
     year: '2025/26',
-    cover: { src: '/library/urban-radar-icon.png', bg: '#0c1310', scale: 0.8 },
-    spine: { bg: '#0c1310', ink: '#3fc786' },
-    disc: { bg: '#0c1310', ink: '#3fc786', art: 'cover', artScale: 0.3 },
+    cover: { src: '/library/urban-radar-icon.png', bg: '#0c1310', scale: 0.78 },
   },
   {
     id: 'peek',
@@ -131,8 +32,6 @@ const projects = [
     link: '/peek',
     year: '2026',
     cover: { src: '/library/peek-icon.png', bg: '#0e0f11', scale: 0.72 },
-    spine: { bg: '#0e0f11', ink: '#e8e8ea' },
-    disc: { bg: '#d6d7da', ink: '#1a1b1e', art: 'image' },
   },
   {
     id: 'fidget',
@@ -146,14 +45,12 @@ const projects = [
     tech: ['C++', 'ESP32', 'SwiftUI'],
     link: '/fidget',
     year: '2026',
-    cover: { src: '/library/fidget-icon.png' },
-    spine: { bg: '#1c1b19', ink: '#f2c99a' },
-    disc: { bg: '#1c1b19', ink: '#f2c99a', art: 'cover', artScale: 0.24 },
+    cover: { src: '/library/fidget-icon.png', bg: '#1c1b19', scale: 1 },
   },
   {
     id: 'sanctuary',
     title: 'Digital Sanctuary',
-    desc: 'This site. An immersive portfolio exploring atmospheric navigation and GPU-accelerated visuals, built to feel calm rather than loud.',
+    desc: 'This site. Built with Three.js shaders, a raymarched tanuki, and canvas rain.',
     tracks: [
       'Hand-written GLSL background that shifts as you scroll',
       'Kanji drawn stroke by stroke from KanjiVG data',
@@ -162,9 +59,7 @@ const projects = [
     tech: ['Vite', 'Three.js', 'GLSL'],
     link: 'https://hyruki.cc',
     year: '2026',
-    cover: { src: '/library/digital-sanctuary.jpg' },
-    spine: { bg: '#1d1c1a', ink: '#EDE8DF' },
-    disc: { full: 'cover' },
+    cover: { src: '/library/digital-sanctuary.jpg', bg: '#141413', scale: 1 },
   },
   {
     id: 'developer-core',
@@ -179,13 +74,11 @@ const projects = [
     link: 'https://tools.hyruki.cc',
     year: '2026',
     cover: { draw: 'developerCore' },
-    spine: { bg: '#000', ink: '#f2f2f2' },
-    disc: { bg: '#050505', ink: '#d0d0d0', art: 'cover', artScale: 0.26 },
   },
   {
     id: 'stack-config',
     title: 'Stack Config',
-    desc: 'Select your technologies, get the commands, ship it. A visual architect for composing a dev stack.',
+    desc: 'Pick your technologies, get the install commands, and ship it.',
     tracks: [
       'Runtimes from Node and Bun to Go and Rust',
       'Frontend, styling and backend picks in one pass',
@@ -195,8 +88,6 @@ const projects = [
     link: 'https://tech.hyruki.cc',
     year: '2026',
     cover: { draw: 'stackConfig' },
-    spine: { bg: '#0b0c14', ink: '#e4e3ec' },
-    disc: { bg: '#0b0c14', ink: '#c9c8d6', art: 'cover', artScale: 0.26 },
   },
 ]
 
@@ -207,7 +98,6 @@ function Explore({ p }) {
   return (
     <a
       href={p.link}
-      // Own pages (like /peek) open in place; other sites in a new tab
       target={external ? '_blank' : undefined}
       rel={external ? 'noopener noreferrer' : undefined}
       className="btn-secondary group/x inline-flex items-center gap-3 w-fit hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-300"
@@ -219,31 +109,34 @@ function Explore({ p }) {
 
 export default function Projects() {
   const [active, setActive] = useState(0)
+  const dirRef = useRef(1)
+
+  const pick = useCallback((nextOrFn) => {
+    setActive((prev) => {
+      const raw = typeof nextOrFn === 'function' ? nextOrFn(prev) : nextOrFn
+      const clamped = Math.max(0, Math.min(projects.length - 1, raw))
+      if (clamped !== prev) dirRef.current = clamped > prev ? 1 : -1
+      return clamped
+    })
+  }, [])
+
   const p = projects[active]
+  const dir = dirRef.current
 
   return (
-    <section id="projects" className="py-24 sm:py-48 max-w-5xl mx-auto px-6 sm:px-8">
-      <div className="max-w-2xl mb-12 sm:mb-16">
-        <p className="eyebrow mb-6">Works</p>
-        <WindText className="text-5xl sm:text-7xl heading-accent mb-8">
-          Arrangements
+    <section id="projects" className="py-16 sm:py-22 max-w-5xl mx-auto px-6 sm:px-8">
+      <div className="mb-4 sm:mb-6">
+        <WindText className="text-5xl sm:text-7xl heading-accent">
+          Projects
         </WindText>
-        <p className="text-[var(--text-body)] text-lg font-light leading-relaxed">
-          Each project is a small garden, shaped by constraints,
-          defined by what was left out as much as what was put in.
-        </p>
       </div>
 
-      {/* The CDs. Drag, scroll sideways or click one to bring it to the front */}
-      <div className="relative h-[260px] sm:h-[420px] lg:h-[480px] -mx-6 sm:-mx-8" aria-hidden="true">
-        <Suspense fallback={null}>
-          <CdFlow projects={projects} active={active} onPick={setActive} />
-        </Suspense>
-      </div>
+      {/* Clean floating covers — drag, scroll sideways or click */}
+      <ProjectDeck projects={projects} active={active} onPick={pick} />
 
-      {/* The same choice, as text */}
+      {/* Synced text switcher */}
       <div
-        className="mt-4 flex flex-wrap justify-center gap-x-1 gap-y-1"
+        className="mt-1 flex flex-wrap justify-center gap-x-1 gap-y-1"
         role="tablist"
         aria-label="Projects"
         onKeyDown={(e) => {
@@ -251,8 +144,8 @@ export default function Projects() {
           if (!step) return
           e.preventDefault()
           const next = (active + step + projects.length) % projects.length
-          setActive(next)
-          e.currentTarget.children[next].focus()
+          pick(next)
+          e.currentTarget.children[next]?.focus()
         }}
       >
         {projects.map((q, i) => (
@@ -263,51 +156,62 @@ export default function Projects() {
             aria-selected={i === active}
             tabIndex={i === active ? 0 : -1}
             aria-controls="project-detail"
-            onClick={() => setActive(i)}
-            className={`relative rounded-full px-3.5 py-1.5 text-sm transition-colors duration-200 active:scale-[0.97] ${i === active ? 'text-[var(--bg)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'}`}
+            onClick={() => pick(i)}
+            className={`relative rounded-full px-3.5 py-1.5 text-sm transition-colors duration-200 active:scale-[0.97] cursor-pointer ${
+              i === active ? 'text-[var(--bg)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
           >
-            {i === active && <motion.span layoutId="shelf-pick" className="absolute inset-0 rounded-full bg-[var(--text)]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+            {i === active && (
+              <motion.span
+                layoutId="signboard-pick"
+                className="absolute inset-0 rounded-full bg-[var(--text)]"
+                transition={{ type: 'spring', stiffness: 420, damping: 30, mass: 0.7 }}
+              />
+            )}
             <span className="relative">{q.title}</span>
           </button>
         ))}
       </div>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={p.id}
-          id="project-detail"
-          role="tabpanel"
-          className="mt-14 grid md:grid-cols-2 gap-10 md:gap-16 border-t border-[var(--border)] pt-12"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.45, ease }}
-        >
-          <div className="space-y-6">
-            <div className="flex items-baseline justify-between gap-6">
-              <h3 className="text-3xl sm:text-4xl font-bold text-[var(--text)]">{p.title}</h3>
-              <span className="text-xs font-medium text-[var(--text-muted)] shrink-0">{p.year}</span>
+      <div className="relative min-h-[260px] sm:min-h-[225px]">
+        <AnimatePresence mode="popLayout" custom={dir} initial={false}>
+          <motion.div
+            key={p.id}
+            id="project-detail"
+            role="tabpanel"
+            custom={dir}
+            className="mt-8 sm:mt-9 grid md:grid-cols-2 gap-8 md:gap-16 border-t border-[var(--border)] pt-8 sm:pt-9"
+            initial={{ opacity: 0, x: dir * 18, filter: 'blur(2px)' }}
+            animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, x: dir * -14, filter: 'blur(2px)', transition: { duration: 0.14, ease } }}
+            transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.85 }}
+          >
+            <div className="space-y-5">
+              <div className="flex items-baseline justify-between gap-6">
+                <h3 className="text-3xl sm:text-4xl font-bold text-[var(--text)]">{p.title}</h3>
+                <span className="text-xs font-mono text-[var(--text-muted)] shrink-0">{p.year}</span>
+              </div>
+              <p className="text-[var(--text-body)] text-lg leading-relaxed">
+                {p.desc}
+              </p>
             </div>
-            <p className="text-[var(--text-body)] text-lg leading-relaxed">
-              <DemonText text={p.desc} />
-            </p>
-          </div>
-          <div className="space-y-7 md:pt-2">
-            <ol className="space-y-2.5 text-[var(--text-body)]">
-              {p.tracks.map((t, i) => (
-                <li key={t} className="grid grid-cols-[2rem_1fr] gap-2">
-                  <span className="font-mono text-xs text-[var(--accent)] pt-1.5">{String(i + 1).padStart(2, '0')}</span>
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ol>
-            <div className="flex flex-wrap items-center justify-between gap-6">
-              <p className="text-sm text-[var(--text-muted)]">{p.tech.join(' · ')}</p>
-              <Explore p={p} />
+            <div className="space-y-7 md:pt-1">
+              <ol className="space-y-2.5 text-[var(--text-body)]">
+                {p.tracks.map((t, i) => (
+                  <li key={t} className="grid grid-cols-[2rem_1fr] gap-2">
+                    <span className="font-mono text-xs text-[var(--accent)] pt-1.5">{String(i + 1).padStart(2, '0')}</span>
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ol>
+              <div className="flex flex-wrap items-center justify-between gap-6">
+                <p className="text-sm text-[var(--text-muted)]">{p.tech.join(' · ')}</p>
+                <Explore p={p} />
+              </div>
             </div>
-          </div>
-        </motion.div>
-      </AnimatePresence>
+          </motion.div>
+        </AnimatePresence>
+      </div>
     </section>
   )
 }
