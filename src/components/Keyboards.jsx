@@ -22,7 +22,7 @@ const keyboards = [
     title: 'Zoom65 v2',
     desc: '65% linear build with Akko Yellows and tuned Durock stabs.',
     specs: ['Akko V3 Pro Yellow', 'Durock V2', 'Kanagawa PBT'],
-    year: '2026',
+    year: '2024',
   },
   {
     title: 'Magnum65',

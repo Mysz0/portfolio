@@ -229,9 +229,505 @@ function CoverStackConfig({ active, hovered, pressed }) {
   )
 }
 
+const XD_CHARMS = [
+  { id: 'disco', src: '/library/xd-disco.png', u: 0.19, k: 26, c: 2.35 },
+  { id: 'heart', src: '/library/xd-heart.png', u: 0.395, k: 33, c: 2.6 },
+  { id: 'star', src: '/library/xd-star.png', u: 0.605, k: 39, c: 2.8 },
+  { id: 'moon', src: '/library/xd-moon.png', u: 0.81, k: 30, c: 2.5 },
+]
+const XD_LINKS = 31
+
+function bezierPoint(u, p1x, p1y) {
+  const mt = 1 - u
+  const p0x = -14
+  const p0y = 100
+  const p2x = 274
+  const p2y = 100
+  const x = mt * mt * p0x + 2 * mt * u * p1x + u * u * p2x
+  const y = mt * mt * p0y + 2 * mt * u * p1y + u * u * p2y
+  const dx = 2 * mt * (p1x - p0x) + 2 * u * (p2x - p1x)
+  const dy = 2 * mt * (p1y - p0y) + 2 * u * (p2y - p1y)
+  return { x, y, deg: (Math.atan2(dy, dx) * 180) / Math.PI }
+}
+
+function CoverXd({ p, active, innerRef }) {
+  const wrapRef = useRef(null)
+  const shadowPathRef = useRef(null)
+  const linkRefs = useRef([])
+  const ringRefs = useRef([])
+  const charmRefs = useRef([])
+  const physRef = useRef({
+    sway: 0,
+    swayV: 0,
+    sag: 0,
+    sagV: 0,
+    charms: XD_CHARMS.map(() => ({ a: 0, v: 0 })),
+    prevX: null,
+    prevY: null,
+    rect: null,
+    raf: null,
+    last: 0,
+  })
+
+  const paint = useCallback(() => {
+    const st = physRef.current
+    const p1x = 130 + st.sway
+    const p1y = 178 + st.sag
+
+    if (shadowPathRef.current) {
+      shadowPathRef.current.setAttribute('d', `M -14 103 Q ${p1x.toFixed(1)} ${(p1y + 4).toFixed(1)} 274 103`)
+    }
+
+    for (let i = 0; i < XD_LINKS; i++) {
+      const el = linkRefs.current[i]
+      if (!el) continue
+      const u = (i + 0.5) / XD_LINKS
+      const pt = bezierPoint(u, p1x, p1y)
+      el.setAttribute('transform', `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)}) rotate(${pt.deg.toFixed(1)})`)
+    }
+
+    for (let i = 0; i < XD_CHARMS.length; i++) {
+      const pt = bezierPoint(XD_CHARMS[i].u, p1x, p1y)
+      const ring = ringRefs.current[i]
+      if (ring) {
+        ring.setAttribute('transform', `translate(${pt.x.toFixed(2)} ${(pt.y + 2.2).toFixed(2)})`)
+      }
+      const ch = charmRefs.current[i]
+      if (ch) {
+        const tx = (pt.x / 260) * 400
+        const ty = ((pt.y + 3.2) / 260) * 400
+        ch.style.transform = `translate3d(${tx.toFixed(2)}%, ${ty.toFixed(2)}%, 0) rotate(${st.charms[i].a.toFixed(2)}deg)`
+      }
+    }
+  }, [])
+
+  const wake = useCallback(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const st = physRef.current
+    if (st.raf) return
+    st.last = performance.now()
+    const step = (now) => {
+      const dt = Math.min((now - st.last) / 1000, 0.04)
+      st.last = now
+
+      // Chain catenary spring
+      const aSway = -44 * st.sway - 6.8 * st.swayV
+      st.swayV += aSway * dt
+      st.sway += st.swayV * dt
+
+      const aSag = -56 * st.sag - 8.2 * st.sagV
+      st.sagV += aSag * dt
+      st.sag += st.sagV * dt
+
+      let energy = Math.abs(st.sway) + Math.abs(st.swayV) + Math.abs(st.sag) + Math.abs(st.sagV)
+
+      // Independent damped pendulum per charm, subtly coupled to chain acceleration
+      for (let i = 0; i < XD_CHARMS.length; i++) {
+        const c = st.charms[i]
+        const cfg = XD_CHARMS[i]
+        const acc = -cfg.k * c.a - cfg.c * c.v - aSway * 0.14
+        c.v += acc * dt
+        c.a = Math.max(-28, Math.min(28, c.a + c.v * dt))
+        energy += Math.abs(c.a) + Math.abs(c.v)
+      }
+
+      paint()
+
+      if (energy > 0.025 && !document.hidden) {
+        st.raf = requestAnimationFrame(step)
+      } else {
+        st.sway = 0
+        st.swayV = 0
+        st.sag = 0
+        st.sagV = 0
+        for (let i = 0; i < st.charms.length; i++) {
+          st.charms[i].a = 0
+          st.charms[i].v = 0
+        }
+        paint()
+        st.raf = null
+      }
+    }
+    st.raf = requestAnimationFrame(step)
+  }, [paint])
+
+  useEffect(() => {
+    paint()
+    return () => {
+      if (physRef.current.raf) {
+        cancelAnimationFrame(physRef.current.raf)
+        physRef.current.raf = null
+      }
+    }
+  }, [paint])
+
+  // Gentle settle wave when xd becomes the active centered card
+  useEffect(() => {
+    if (!active) return
+    const st = physRef.current
+    st.swayV += 14
+    st.sagV += 9
+    st.charms.forEach((c, idx) => {
+      c.v += (idx % 2 === 0 ? 1 : -1) * 18 + 14
+    })
+    wake()
+  }, [active, wake])
+
+  const onEnter = useCallback((e) => {
+    const st = physRef.current
+    const r = wrapRef.current?.getBoundingClientRect()
+    if (!r || r.width === 0) return
+    st.rect = r
+    const nx = (e.clientX - r.left) / r.width
+    const ny = (e.clientY - r.top) / r.height
+    st.prevX = nx
+    st.prevY = ny
+    const dir = nx < 0.5 ? 1 : -1
+    st.swayV += dir * 16
+    st.sagV += 10
+    st.charms.forEach((c, i) => {
+      const dist = Math.abs(nx - XD_CHARMS[i].u)
+      const w = Math.exp(-dist * dist * 16)
+      c.v += -dir * (22 + 52 * w)
+    })
+    wake()
+  }, [wake])
+
+  const onMove = useCallback((e) => {
+    const st = physRef.current
+    const r = st.rect || wrapRef.current?.getBoundingClientRect()
+    if (!r || r.width === 0) return
+    st.rect = r
+    const nx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))
+    const ny = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))
+    if (st.prevX == null) {
+      st.prevX = nx
+      st.prevY = ny
+      return
+    }
+    const dx = nx - st.prevX
+    const dy = ny - st.prevY
+    st.prevX = nx
+    st.prevY = ny
+    if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return
+
+    // Stronger response when brushing across the chain & charms band (y ~ 0.35..0.82)
+    const band = Math.exp(-Math.pow((ny - 0.57) / 0.28, 2))
+    const boost = 0.35 + 0.85 * band
+    st.swayV = Math.max(-70, Math.min(70, st.swayV + dx * 160 * boost))
+    st.sagV = Math.max(-55, Math.min(55, st.sagV + (dy * 120 + Math.abs(dx) * 45) * boost))
+
+    for (let i = 0; i < XD_CHARMS.length; i++) {
+      const dist = Math.abs(nx - XD_CHARMS[i].u)
+      const prox = Math.exp(-dist * dist * 24)
+      const impulse = (-dx * 520 * (0.18 + prox) + dy * (nx < XD_CHARMS[i].u ? -70 : 70) * prox) * boost
+      st.charms[i].v = Math.max(-210, Math.min(210, st.charms[i].v + impulse))
+    }
+    wake()
+  }, [wake])
+
+  const onLeave = useCallback(() => {
+    const st = physRef.current
+    st.prevX = null
+    st.prevY = null
+    st.rect = null
+  }, [])
+
+  return (
+    <div
+      ref={wrapRef}
+      onPointerEnter={onEnter}
+      onPointerMove={onMove}
+      onPointerLeave={onLeave}
+      className="w-full h-full relative overflow-hidden select-none"
+      style={{ background: p.cover?.bg ?? '#162447' }}
+    >
+      <img
+        ref={innerRef}
+        src={p.cover.src}
+        alt={p.title}
+        draggable={false}
+        className="w-full h-full object-cover pointer-events-none"
+        style={{ transform: 'scale(1.04)', willChange: 'transform' }}
+      />
+
+      <span
+        className="absolute top-[9%] left-[9.5%] font-bold text-[34px] sm:text-[40px] leading-none tracking-[-0.04em] text-[#eef1f7] pointer-events-none"
+        style={{ textShadow: '0 2px 14px rgba(8, 16, 36, 0.35)' }}
+      >
+        xd
+      </span>
+
+      {/* Live catenary silver cable chain */}
+      <svg
+        viewBox="0 0 260 260"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="xd-silver" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="50%" stopColor="#d8e0ef" />
+            <stop offset="100%" stopColor="#7c89a3" />
+          </linearGradient>
+          <linearGradient id="xd-wire" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="55%" stopColor="#e2e8f5" />
+            <stop offset="100%" stopColor="#8592ad" />
+          </linearGradient>
+        </defs>
+
+        <path
+          ref={shadowPathRef}
+          d="M -14 103 Q 130 182 274 103"
+          fill="none"
+          stroke="rgba(10, 20, 48, 0.18)"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+        />
+
+        {Array.from({ length: XD_LINKS }, (_, i) => {
+          const flat = i % 2 === 0
+          return (
+            <g key={i} ref={(el) => { linkRefs.current[i] = el }}>
+              {flat ? (
+                <>
+                  <rect
+                    x="-5.8"
+                    y="-2.8"
+                    width="11.6"
+                    height="5.6"
+                    rx="2.8"
+                    fill="none"
+                    stroke="rgba(22, 34, 62, 0.45)"
+                    strokeWidth="2.4"
+                  />
+                  <rect
+                    x="-5.8"
+                    y="-2.8"
+                    width="11.6"
+                    height="5.6"
+                    rx="2.8"
+                    fill="none"
+                    stroke="url(#xd-silver)"
+                    strokeWidth="1.65"
+                  />
+                </>
+              ) : (
+                <>
+                  <rect x="-5.4" y="-1.5" width="10.8" height="3.0" rx="1.5" fill="rgba(22, 34, 62, 0.45)" />
+                  <rect x="-5.0" y="-1.05" width="10.0" height="2.1" rx="1.05" fill="url(#xd-wire)" />
+                </>
+              )}
+            </g>
+          )
+        })}
+
+        {XD_CHARMS.map((ch, i) => (
+          <g key={ch.id} ref={(el) => { ringRefs.current[i] = el }}>
+            <ellipse cx="0" cy="0" rx="1.7" ry="3.2" fill="none" stroke="rgba(22, 34, 62, 0.45)" strokeWidth="2.0" />
+            <ellipse cx="0" cy="0" rx="1.7" ry="3.2" fill="none" stroke="url(#xd-wire)" strokeWidth="1.3" />
+          </g>
+        ))}
+      </svg>
+
+      {/* Four real studio-lit 3D metallic charms hanging on damped pendulums */}
+      {XD_CHARMS.map((ch, i) => (
+        <img
+          key={ch.id}
+          ref={(el) => { charmRefs.current[i] = el }}
+          src={ch.src}
+          alt=""
+          draggable={false}
+          className="absolute left-0 top-0 w-[25%] h-[25%] object-contain pointer-events-none"
+          style={{
+            marginLeft: '-12.5%',
+            marginTop: '-2.53%',
+            transformOrigin: '50% 10.1%',
+            willChange: 'transform',
+          }}
+        />
+      ))}
+    </div>
+  )
+}
+
+const FIDGET_SLOTS = [
+  { x: 104.66, y: 104.66 }, // TL (33.7%, 33.7%)
+  { x: 205.9, y: 104.66 },  // TR (66.3%, 33.7%)
+  { x: 104.66, y: 205.9 },  // BL (33.7%, 66.3%)
+  { x: 205.9, y: 205.9 },   // BR (66.3%, 66.3%)
+]
+
+const FIDGET_SLICES = [
+  [0, 1], // top row
+  [2, 3], // bottom row
+  [0, 2], // left col
+  [1, 3], // right col
+]
+
+function FidgetGlyph({ kind }) {
+  if (kind === 'circle') {
+    return (
+      <svg viewBox="0 0 9 9" className="w-full h-full block" shapeRendering="crispEdges" aria-hidden="true">
+        <path fill="#f0c996" d="M3 1h3v1h1v1h1v3H7v1H6v1H3V7H2V6H1V3h1V2h1z" />
+      </svg>
+    )
+  }
+  if (kind === 'plus') {
+    return (
+      <svg viewBox="0 0 9 9" className="w-full h-full block" shapeRendering="crispEdges" aria-hidden="true">
+        <path fill="#f0c996" d="M4 1h1v3h3v1H5v3H4V5H1V4h3z" />
+      </svg>
+    )
+  }
+  if (kind === 'diamond') {
+    return (
+      <svg viewBox="0 0 9 9" className="w-full h-full block" shapeRendering="crispEdges" aria-hidden="true">
+        <path fill="#f0c996" d="M4 0h1v1h1v1h1v1h1v1h1v1H8v1H7v1H6v1H5v1H4V8H3V7H2V6H1V5H0V4h1V3h1V2h1V1h1z" />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 9 9" className="w-full h-full block" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="1" y="1" width="7" height="7" fill="#2ea854" />
+    </svg>
+  )
+}
+
+const FIDGET_GLYPHS = ['circle', 'plus', 'diamond', 'square']
+
+function CoverFidget({ active, hovered, pressed }) {
+  const [tiles, setTiles] = useState(() =>
+    FIDGET_GLYPHS.map((kind, i) => ({ kind, slot: i, rot: 0, depth: 0 })),
+  )
+  const lastMoveRef = useRef({ kind: '', idx: -1 })
+  const depthTimerRef = useRef(null)
+  const prevHoverRef = useRef(false)
+  const prevPressRef = useRef(false)
+
+  const performMove = useCallback((preferred) => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    clearTimeout(depthTimerRef.current)
+
+    const roll = Math.random()
+    const mode = preferred || (roll < 0.5 ? 'single' : roll < 0.86 ? 'slice' : 'orbit')
+    const dir = Math.random() < 0.5 ? 90 : -90
+
+    if (mode === 'single') {
+      // Independent staggered cubie quarter-turn (never repeats the same cubie twice)
+      let idx = Math.floor(Math.random() * 4)
+      if (idx === lastMoveRef.current.idx) idx = (idx + 1 + Math.floor(Math.random() * 3)) % 4
+      lastMoveRef.current = { kind: 'single', idx }
+      setTiles((prev) =>
+        prev.map((t, i) => (i === idx ? { ...t, rot: t.rot + dir, depth: 0 } : { ...t, depth: 0 })),
+      )
+    } else if (mode === 'slice') {
+      // 2-tile Rubik's row or column turn with subtle front/back depth pass
+      let sIdx = Math.floor(Math.random() * FIDGET_SLICES.length)
+      if (lastMoveRef.current.kind === 'slice' && sIdx === lastMoveRef.current.idx) {
+        sIdx = (sIdx + 1) % FIDGET_SLICES.length
+      }
+      lastMoveRef.current = { kind: 'slice', idx: sIdx }
+      const [sA, sB] = FIDGET_SLICES[sIdx]
+      setTiles((prev) =>
+        prev.map((t) => {
+          if (t.slot === sA) return { ...t, slot: sB, rot: t.rot + dir, depth: 1 }
+          if (t.slot === sB) return { ...t, slot: sA, rot: t.rot + dir, depth: -1 }
+          return { ...t, depth: 0 }
+        }),
+      )
+      depthTimerRef.current = setTimeout(() => {
+        setTiles((prev) => prev.map((t) => (t.depth !== 0 ? { ...t, depth: 0 } : t)))
+      }, 240)
+    } else {
+      // Full 2x2 face quarter-turn orbit around center
+      lastMoveRef.current = { kind: 'orbit', idx: -1 }
+      const cw = dir > 0
+      const nextSlot = cw ? [1, 3, 0, 2] : [2, 0, 3, 1]
+      setTiles((prev) =>
+        prev.map((t) => ({ ...t, slot: nextSlot[t.slot], rot: t.rot + dir, depth: 0 })),
+      )
+    }
+  }, [])
+
+  // Calm staggered Rubik's moves at varied intervals while active
+  useEffect(() => {
+    if (!active) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let timer
+    let alive = true
+    const schedule = (delay) => {
+      timer = setTimeout(() => {
+        if (!alive) return
+        if (!document.hidden) performMove()
+        schedule(680 + Math.random() * 620)
+      }, delay)
+    }
+    schedule(360)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+      clearTimeout(depthTimerRef.current)
+    }
+  }, [active, performMove])
+
+  // Immediate tactile twist on hover enter or press
+  useEffect(() => {
+    if (hovered && !prevHoverRef.current && active) performMove('slice')
+    prevHoverRef.current = hovered
+  }, [hovered, active, performMove])
+
+  useEffect(() => {
+    if (pressed && !prevPressRef.current && active) performMove('orbit')
+    prevPressRef.current = pressed
+  }, [pressed, active, performMove])
+
+  return (
+    <div className="w-full h-full bg-[#1c1b19] relative overflow-hidden select-none">
+      {tiles.map((t) => {
+        const pos = FIDGET_SLOTS[t.slot]
+        const scale = t.depth === 1 ? 1.07 : t.depth === -1 ? 0.85 : 1
+        return (
+          <div
+            key={t.kind}
+            className="absolute left-0 top-0 w-[32.2%] h-[32.2%] pointer-events-none"
+            style={{
+              marginLeft: '-16.1%',
+              marginTop: '-16.1%',
+              zIndex: t.depth === 1 ? 3 : t.depth === -1 ? 1 : 2,
+              transform: `translate3d(${pos.x}%, ${pos.y}%, 0)`,
+              transition: 'transform 540ms cubic-bezier(0.22, 1.06, 0.36, 1)',
+              willChange: 'transform',
+            }}
+          >
+            <div
+              className="w-full h-full"
+              style={{
+                transform: `rotate(${t.rot}deg) scale(${scale})`,
+                opacity: t.depth === -1 ? 0.78 : 1,
+                transition: 'transform 480ms cubic-bezier(0.22, 1.12, 0.36, 1), opacity 220ms ease',
+                willChange: 'transform',
+              }}
+            >
+              <FidgetGlyph kind={t.kind} />
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function ProjectArtwork({ p, active, hovered, pressed, eyeRef, innerRef }) {
+  if (p.id === 'xd') {
+    return <CoverXd p={p} active={active} innerRef={innerRef} />
+  }
   if (p.id === 'peek') {
     return <CoverPeek active={active} pressed={pressed} eyeRef={eyeRef} />
+  }
+  if (p.id === 'fidget') {
+    return <CoverFidget active={active} hovered={hovered} pressed={pressed} />
   }
   if (p.cover?.draw === 'developerCore') {
     return <CoverDeveloperCore active={active} hovered={hovered} pressed={pressed} />
@@ -254,7 +750,7 @@ function ProjectArtwork({ p, active, hovered, pressed, eyeRef, innerRef }) {
         className={scale === 1 ? 'w-full h-full object-cover' : 'object-contain'}
         style={
           scale === 1
-            ? { transform: p.id === 'sanctuary' ? 'scale(1.04)' : undefined, willChange: 'transform' }
+            ? { transform: p.id === 'portfolio' ? 'scale(1.04)' : undefined, willChange: 'transform' }
             : { width: `${scale * 100}%`, height: `${scale * 100}%`, willChange: 'transform' }
         }
       />
@@ -357,6 +853,19 @@ export default function ProjectDeck({ projects, active, onPick }) {
     if (!el) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     sim.current.reduced = reduced
+    if (sim.current.boards.length !== projects.length) {
+      sim.current.boards = projects.map((_, idx) => sim.current.boards[idx] ?? {
+        tiltX: 0,
+        tiltXVel: 0,
+        tiltY: 0,
+        tiltYVel: 0,
+        scale: 1,
+        scaleVel: 0,
+        dim: 0,
+        eyeX: 0,
+        eyeY: 0,
+      })
+    }
 
     let rafId = null
     let visible = false
@@ -433,7 +942,7 @@ export default function ProjectDeck({ projects, active, onPick }) {
           b.eyeX += (tx - b.eyeX) * Math.min(1, dt * 7)
           b.eyeY += (ty - b.eyeY) * Math.min(1, dt * 7)
           eyeRef.current.style.transform = `translate3d(${b.eyeX.toFixed(2)}px, ${b.eyeY.toFixed(2)}px, 0)`
-        } else if (projects[i].id === 'sanctuary' && innerRefs.current[i]) {
+        } else if ((projects[i].id === 'portfolio' || projects[i].id === 'xd') && innerRefs.current[i]) {
           const px = -b.tiltY * 1.0
           const py = b.tiltX * 1.0
           innerRefs.current[i].style.transform = `scale(1.04) translate3d(${px.toFixed(2)}px, ${py.toFixed(2)}px, 0)`
@@ -583,7 +1092,7 @@ export default function ProjectDeck({ projects, active, onPick }) {
       onPointerUp={finishDrag}
       onPointerCancel={finishDrag}
       onPointerLeave={onPointerLeave}
-      className="relative h-[264px] sm:h-[320px] -mx-6 sm:-mx-8 overflow-hidden select-none touch-pan-y cursor-grab active:cursor-grabbing"
+      className="relative h-[328px] sm:h-[388px] -mb-14 sm:-mb-16 -mx-6 sm:-mx-8 overflow-hidden select-none touch-pan-y cursor-grab active:cursor-grabbing"
       style={{
         maskImage: 'linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%)',
         WebkitMaskImage: 'linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%)',
@@ -617,7 +1126,7 @@ export default function ProjectDeck({ projects, active, onPick }) {
                 if (sim.current.moved) return
                 onPick(i)
               }}
-              className="deck-unit absolute left-1/2 top-1/2 cursor-pointer"
+              className="deck-unit absolute left-1/2 top-[128px] sm:top-[158px] cursor-pointer"
               style={{
                 width: `${boxSize}px`,
                 height: `${boxSize}px`,
@@ -627,15 +1136,17 @@ export default function ProjectDeck({ projects, active, onPick }) {
               }}
             >
               <div className="deck-card w-full h-full">
-                <ProjectArtwork
-                  p={p}
-                  active={isActive}
-                  hovered={isHovered}
-                  pressed={isPressed}
-                  eyeRef={p.id === 'peek' ? eyeRef : undefined}
-                  innerRef={(el) => { innerRefs.current[i] = el }}
-                />
-                <span ref={(el) => { dimRefs.current[i] = el }} className="deck-dim" />
+                <div className="deck-clip">
+                  <ProjectArtwork
+                    p={p}
+                    active={isActive}
+                    hovered={isHovered}
+                    pressed={isPressed}
+                    eyeRef={p.id === 'peek' ? eyeRef : undefined}
+                    innerRef={(el) => { innerRefs.current[i] = el }}
+                  />
+                  <span ref={(el) => { dimRefs.current[i] = el }} className="deck-dim" />
+                </div>
               </div>
             </div>
           )

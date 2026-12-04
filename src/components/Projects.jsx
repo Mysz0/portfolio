@@ -20,6 +20,20 @@ const projects = [
     cover: { src: '/library/urban-radar-icon.png', bg: '#0c1310', scale: 0.78 },
   },
   {
+    id: 'xd',
+    title: 'xd',
+    desc: 'A charm chain you pass between friends. Pick a silver charm, leave a wish for the next person, and hand them the link.',
+    tracks: [
+      'Twelve procedural 3D silver charms on a chain you can grab and swing, with synthesized metal clinks',
+      'Draped silk shader backdrop that ripples on tap, plus a "who wrote this?" quiz per chain',
+      'No accounts — public links or password-locked private chains with shareable cards and QR codes',
+    ],
+    tech: ['Three.js', 'Hono', 'SQLite'],
+    link: 'https://xd.hyruki.cc',
+    year: '2026',
+    cover: { src: '/library/xd-bg.jpg', bg: '#162447', scale: 1 },
+  },
+  {
     id: 'peek',
     title: 'Peek',
     desc: 'A native macOS app that turns the MacBook notch into a Dynamic Island, so the dead space at the top of the screen becomes something useful.',
@@ -48,8 +62,8 @@ const projects = [
     cover: { src: '/library/fidget-icon.png', bg: '#1c1b19', scale: 1 },
   },
   {
-    id: 'sanctuary',
-    title: 'Digital Sanctuary',
+    id: 'portfolio',
+    title: 'Portfolio',
     desc: 'This site. Built with Three.js shaders, a raymarched tanuki, and canvas rain.',
     tracks: [
       'Hand-written GLSL background that shifts as you scroll',
@@ -59,7 +73,7 @@ const projects = [
     tech: ['Vite', 'Three.js', 'GLSL'],
     link: 'https://hyruki.cc',
     year: '2026',
-    cover: { src: '/library/digital-sanctuary.jpg', bg: '#141413', scale: 1 },
+    cover: { src: '/library/portfolio.jpg', bg: '#141413', scale: 1 },
   },
   {
     id: 'developer-core',
@@ -136,7 +150,7 @@ export default function Projects() {
 
       {/* Synced text switcher */}
       <div
-        className="mt-1 flex flex-wrap justify-center gap-x-1 gap-y-1"
+        className="relative z-10 mt-1 flex flex-wrap justify-center gap-x-1 gap-y-1"
         role="tablist"
         aria-label="Projects"
         onKeyDown={(e) => {
