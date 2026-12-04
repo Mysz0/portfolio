@@ -319,9 +319,10 @@ body {
 
 .heading-accent {
   color: var(--text);
-  font-family: var(--font-accent, "Cormorant Garamond", serif);
-  font-weight: 400;
-  font-style: italic;
+  font-family: var(--font-sans, "Sora", system-ui, sans-serif);
+  font-weight: 600;
+  font-style: normal;
+  letter-spacing: -0.03em;
 }
 
 /* Clear, sharp containers */
