@@ -488,6 +488,7 @@ export default function KnobDemo({ mode, pack, palette, effect, onGesture, autop
       <div className="knob-body">
         <div
           ref={puckRef}
+          data-lenis-prevent-wheel
           tabIndex={0}
           role="slider"
           aria-label="Fidget Knob. Drag around it or scroll to twist, click to tap, press S to shake."

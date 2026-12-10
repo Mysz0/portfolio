@@ -303,6 +303,9 @@
 
 html {
   background: var(--bg);
+}
+
+html:not(.lenis) {
   scroll-behavior: smooth;
 }
 

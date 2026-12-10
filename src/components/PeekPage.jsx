@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { ArrowLeft, Download, Github, Copy, Check, Play } from 'lucide-react'
 import PeekDemo, { CHAPTERS } from './PeekDemo'
+import lenis from '../lenis'
 
 /* ── Peek page (hyruki.cc/peek) ─────────────────────────────
    Download page for Peek. The centrepiece is PeekDemo, a live
@@ -133,7 +134,14 @@ export default function PeekPage() {
 
   const jump = useCallback((id, scroll = false) => {
     setStart((s) => ({ id, n: s.n + 1 }))
-    if (scroll) demoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const el = demoRef.current
+    if (scroll && el) {
+      if (document.documentElement.classList.contains('lenis')) {
+        lenis.scrollTo(el, { offset: -(window.innerHeight - el.offsetHeight) / 2 })
+      } else {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }
   }, [])
 
   return (
