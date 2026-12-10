@@ -345,6 +345,7 @@ export default function WindText({
   return (
     <Tag
       ref={containerRef}
+      data-smear=""
       className={className}
       onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}

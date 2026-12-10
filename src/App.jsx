@@ -5,7 +5,7 @@ import Projects from './components/Projects'
 import Keyboards from './components/Keyboards'
 import Contact from './components/Contact'
 import Footer from './components/Footer'
-import InkTrailCanvas from './components/InkTrailCanvas'
+import SmearInk from './components/SmearInk'
 import WindGust from './components/WindGust'
 import Loader from './components/Loader'
 
@@ -29,7 +29,7 @@ export default function App() {
         <ShaderBackground />
       </Suspense>
       <Loader />
-      <InkTrailCanvas />
+      <SmearInk />
       <WindGust />
 
       <div

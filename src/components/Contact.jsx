@@ -76,7 +76,7 @@ export default function Contact() {
           <WindText className="text-5xl sm:text-7xl heading-accent mb-5">
             Contact
           </WindText>
-          <p className="text-[var(--text-body)] text-base max-w-md mx-auto font-light leading-relaxed">
+          <p data-smear="" className="text-[var(--text-body)] text-base max-w-md mx-auto font-light leading-relaxed">
             Email{' '}
             <a
               href="mailto:dev@hyruki.cc"

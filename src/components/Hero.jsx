@@ -102,6 +102,7 @@ export default function Hero() {
           initial={{ opacity: 0 }}
           animate={go ? { opacity: 1 } : undefined}
           transition={{ duration: 1, delay: 0.9 }}
+          data-smear=""
           className="text-lg sm:text-xl text-[var(--text-body)] mb-12 leading-relaxed max-w-md mx-auto font-light"
         >
           Apps, web tools, and small hardware.

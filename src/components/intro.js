@@ -15,4 +15,6 @@ const subscribe = (fn) => {
   return () => subs.delete(fn)
 }
 
+export const isRevealing = () => revealing
+
 export const useRevealing = () => useSyncExternalStore(subscribe, () => revealing)

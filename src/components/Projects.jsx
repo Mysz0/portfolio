@@ -230,12 +230,12 @@ export default function Projects() {
               }}
             >
               <div className="flex items-baseline justify-between gap-6">
-                <h3 className="heading-accent text-4xl sm:text-5xl leading-none">{p.title}</h3>
+                <h3 data-smear="" className="heading-accent text-4xl sm:text-5xl leading-none">{p.title}</h3>
                 <span className="text-xs font-mono text-[var(--text-muted)] shrink-0">{p.year}</span>
               </div>
-              <p className="mt-3 leading-relaxed text-[var(--text-body)]">{p.line}</p>
+              <p data-smear="" className="mt-3 leading-relaxed text-[var(--text-body)]">{p.line}</p>
 
-              <ul className="mt-5 space-y-1.5">
+              <ul data-smear="" className="mt-5 space-y-1.5">
                 {p.facts.map(([k, v]) => (
                   <li key={k} className="text-[var(--text-muted)]">
                     <span className="font-semibold text-[var(--text)]">{k}</span> {v}

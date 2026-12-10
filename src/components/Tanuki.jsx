@@ -263,7 +263,7 @@ const MOON_YAW = -0.2     // the moon sits up and to its left
 
 const rand = (a, b) => a + Math.random() * (b - a)
 
-function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
+function TanukiShader({ hoverRef, mouseRef, happyRef, petRef, holdRef }) {
   const matRef = useRef(null)
   const uniforms = useMemo(() => ({
     uRes: { value: new THREE.Vector2(1, 1) },
@@ -289,6 +289,9 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
     swish: { t: -1, next: 8 },
     blink: { t: -1, next: 3 },
     joy: 0,
+    startle: 0, startleSeen: 0,
+    squash: 0, squashV: 0,
+    turn: 0, turnV: 0,
     last: -1,
   })
 
@@ -306,8 +309,21 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
     u.uRes.value.set(width * dpr, height * dpr)
     u.uTime.value = t
 
-    // Happy (Say Hello hover) or just petted: eased 0..1 so it fades in and out
-    const happy = happyRef.current || performance.now() < petRef.current
+    // Happy (Say Hello hover), just petted, or being held: eased 0..1 so it fades in and out
+    const holding = holdRef.current > 0 && performance.now() - holdRef.current > 220
+    const happy = happyRef.current || holding || performance.now() < petRef.current
+
+    // A fast flick of the mouse startles it: head whips round to you, ears up, eyes wide.
+    // Fades out over about a second.
+    const m0 = mouseRef.current
+    if (m0.flick > b.startleSeen) {
+      b.startleSeen = m0.flick
+      if (!holding) {
+        b.startle = 1
+        if (b.swish.t < 0) b.swish.t = 0
+      }
+    }
+    b.startle *= Math.exp(-dt * 1.4)
     // Quick to cheer up, slower to calm down
     b.joy += ((happy ? 1 : 0) - b.joy) * (1 - Math.exp(-dt * (happy ? 9 : 2.5)))
 
@@ -317,7 +333,7 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
     let yawT
     let pitchT
     let rollT = Math.sin(t * 0.3) * 0.025
-    if (happy || hoverRef.current) {
+    if (happy || hoverRef.current || b.startle > 0.45) {
       yawT = GLANCE_YAW
       pitchT = -0.08
       rollT = 0.14
@@ -354,7 +370,7 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
     }
 
     // Critically damped springs: crisp when tracking cursor or happy, soft when drifting idle
-    const stiff = happy || hoverRef.current ? 42 : cursorLive ? 26 : 7
+    const stiff = b.startle > 0.3 ? 70 : happy || hoverRef.current ? 42 : cursorLive ? 26 : 7
     const damp = 2 * Math.sqrt(stiff)
     b.yawV += ((yawT - b.yaw) * stiff - b.yawV * damp) * dt
     b.yaw += b.yawV * dt
@@ -380,10 +396,20 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
         ear.next = t + rand(3, 8)
       }
     }
-    const perk = b.joy * 0.22
+    const perk = b.joy * 0.22 + b.startle * 0.45
     u.uEarL.value = (ear.side < 0 ? flick : 0) + perk
     u.uEarR.value = (ear.side > 0 ? flick : 0) + perk
-    u.uSquash.value = 0
+    // Body squash spring: melts down while held, critically damped (no bounce)
+    const squashT = holding ? 0.11 : 0
+    b.squashV += ((squashT - b.squash) * 60 - b.squashV * 2 * Math.sqrt(60)) * dt
+    b.squash += b.squashV * dt
+    u.uSquash.value = b.squash
+
+    // The nearer the cursor, the more the whole body turns round toward you
+    const turnT = cursorLive ? m.near * 0.55 : 0
+    b.turnV += ((turnT - b.turn) * 20 - b.turnV * 2 * Math.sqrt(20)) * dt
+    b.turn += b.turnV * dt
+    u.uTurn.value = Math.PI + 0.5 + b.turn
     u.uBreath.value = Math.sin(t * 1.1) * 0.01
 
     // ── Tail: lazy sway, a slow swish now and then, a wag when happy ──
@@ -413,7 +439,7 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
         bl.next = t + rand(3, 6)
       }
     }
-    u.uBlink.value = Math.min(open, 1 - b.joy * 0.75)
+    u.uBlink.value = b.startle > 0.4 ? 1.15 : Math.min(open, 1 - b.joy * 0.75)
   })
 
   return (
@@ -433,7 +459,7 @@ function TanukiShader({ hoverRef, mouseRef, happyRef, petRef }) {
 }
 
 /* Renders only while on screen: 48fps while tracking cursor/hover, 24fps when idle, stopped when offscreen/hidden. */
-function RenderWhileVisible({ visible, mouseRef, hoverRef, happyRef }) {
+function RenderWhileVisible({ visible, mouseRef, hoverRef, happyRef, holdRef }) {
   const invalidate = useThree((st) => st.invalidate)
   useEffect(() => {
     if (!visible) return
@@ -443,6 +469,7 @@ function RenderWhileVisible({ visible, mouseRef, hoverRef, happyRef }) {
       id = requestAnimationFrame(loop)
       const active =
         hoverRef.current ||
+        holdRef.current > 0 ||
         happyRef.current ||
         performance.now() - mouseRef.current.last < 3500
       const interval = active ? 1000 / 48 - 2 : 1000 / 24 - 2
@@ -464,7 +491,7 @@ function RenderWhileVisible({ visible, mouseRef, hoverRef, happyRef }) {
       if (id) cancelAnimationFrame(id)
       document.removeEventListener('visibilitychange', onVis)
     }
-  }, [invalidate, visible, mouseRef, hoverRef, happyRef])
+  }, [invalidate, visible, mouseRef, hoverRef, happyRef, holdRef])
   return null
 }
 
@@ -489,12 +516,30 @@ function Heart({ x }) {
   )
 }
 
+/* The tanuki's silhouette inside its 340×300 box, as ellipses (in fractions
+   of the box): head, body, tail and stone. Hover, the hint and petting only
+   count over these, not the empty corners of the box. */
+const SHAPE = [
+  [178 / 340, 88 / 300, 62 / 340, 58 / 300],
+  [180 / 340, 160 / 300, 66 / 340, 80 / 300],
+  [100 / 340, 205 / 300, 42 / 340, 36 / 300],
+  [182 / 340, 245 / 300, 102 / 340, 30 / 300],
+]
+function onTanuki(e, el) {
+  const r = el.getBoundingClientRect()
+  const x = (e.clientX - r.left) / r.width
+  const y = (e.clientY - r.top) / r.height
+  return SHAPE.some(([cx, cy, rx, ry]) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1)
+}
+
 export default function Tanuki() {
   const wrapRef = useRef(null)
   const hoverRef = useRef(false)
   const happyRef = useRef(false)
   const petRef = useRef(0)  // timestamp until which a click keeps it pleased
-  const mouseRef = useRef({ x: 0, y: 0, last: -Infinity })
+  const mouseRef = useRef({ x: 0, y: 0, last: -Infinity, near: 0, flick: 0 })
+  const holdRef = useRef(0)  // pointerdown time while pressed, 0 when not
+  const hintRef = useRef(null)
   const [visible, setVisible] = useState(true)
   // Bumped to remount the canvas if the browser drops its WebGL context
   const [glKey, setGlKey] = useState(0)
@@ -512,13 +557,28 @@ export default function Tanuki() {
     observer.observe(el)
 
     // Full-viewport normalized cursor (-1..+1) so the tanuki tracks smoothly everywhere on screen
+    let prev = null
     const onMove = (e) => {
       if (!isVis) return
+      const m = mouseRef.current
+      const now = performance.now()
       const w = window.innerWidth || 1
       const h = window.innerHeight || 1
-      mouseRef.current.x = (e.clientX / w) * 2 - 1
-      mouseRef.current.y = (e.clientY / h) * 2 - 1
-      mouseRef.current.last = performance.now()
+      m.x = (e.clientX / w) * 2 - 1
+      m.y = (e.clientY / h) * 2 - 1
+      m.last = now
+      // How close the cursor is to the tanuki: 1 on it, 0 from ~45% of the screen away
+      const r = el.getBoundingClientRect()
+      const d = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height * 0.45))
+      m.near = Math.max(0, 1 - d / (Math.max(w, h) * 0.45))
+      // A fast flick (over ~4 px/ms), at most once every 1.4 s
+      if (prev && e.pointerType === 'mouse') {
+        const v = Math.hypot(e.clientX - prev.x, e.clientY - prev.y) / Math.max(now - prev.t, 1)
+        if (v > 4 && now - m.flick > 1400) m.flick = now
+      }
+      prev = { x: e.clientX, y: e.clientY, t: now }
+      // The "hold to pet" hint rides along with the cursor over the tanuki
+      if (hintRef.current) hintRef.current.style.transform = `translate(${e.clientX - r.left + 18}px, ${e.clientY - r.top - 10}px)`
     }
     window.addEventListener('pointermove', onMove, { passive: true })
     const offHappy = onTanukiHappy((v) => {
@@ -532,7 +592,47 @@ export default function Tanuki() {
     }
   }, [])
 
-  const handlePet = useCallback(() => {
+  // Press and hold: it melts down happily and hearts keep coming until you let go
+  useEffect(() => {
+    let timer = 0
+    const tick = () => {
+      if (!holdRef.current) return
+      if (performance.now() - holdRef.current > 220) {
+        const id = performance.now()
+        setHearts((h) => [...h.slice(-4), { id, x: rand(58, 72) }])
+        setTimeout(() => setHearts((h) => h.filter((x) => x.id !== id)), 1600)
+      }
+      timer = setTimeout(tick, 420)
+    }
+    const release = () => {
+      if (!holdRef.current) return
+      if (performance.now() - holdRef.current > 220) petRef.current = performance.now() + 1200
+      holdRef.current = 0
+      clearTimeout(timer)
+    }
+    const start = () => { clearTimeout(timer); timer = setTimeout(tick, 240) }
+    const el = wrapRef.current
+    el?.addEventListener('pointerdown', start)
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', release)
+    return () => {
+      clearTimeout(timer)
+      el?.removeEventListener('pointerdown', start)
+      window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointercancel', release)
+    }
+  }, [])
+
+  const setOver = useCallback((over) => {
+    hoverRef.current = over
+    const el = wrapRef.current
+    if (el) el.dataset.over = over ? 'true' : 'false'
+  }, [])
+
+  const handlePet = useCallback((e) => {
+    if (e?.clientX !== undefined && e.detail > 0 && !onTanuki(e, wrapRef.current)) return
+    // A long press already petted it; don't add a click heart on release
+    if (performance.now() < petRef.current - 1000) return
     petRef.current = performance.now() + 1800
     const id = performance.now()
     setHearts((h) => [...h.slice(-3), { id, x: rand(63, 67) }])
@@ -542,19 +642,22 @@ export default function Tanuki() {
   return (
     <div
       ref={wrapRef}
-      className="absolute bottom-0 right-[1%] sm:right-[5%] w-[190px] h-[170px] sm:w-[340px] sm:h-[300px] z-10 cursor-pointer select-none"
+      className="absolute bottom-0 right-[1%] sm:right-[5%] w-[190px] h-[170px] sm:w-[340px] sm:h-[300px] z-10 select-none data-[over=true]:cursor-pointer"
       onClick={handlePet}
-      onPointerEnter={() => { hoverRef.current = true }}
-      onPointerLeave={() => { hoverRef.current = false }}
+      data-over="false"
+      onPointerDown={(e) => { if (onTanuki(e, e.currentTarget)) holdRef.current = performance.now() }}
+      onPointerMove={(e) => { const o = onTanuki(e, e.currentTarget); if (o !== hoverRef.current) setOver(o) }}
+      onPointerLeave={() => setOver(false)}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handlePet() }}
-      aria-label="Tanuki watching the moon"
+      aria-label="Tanuki watching the moon. Click or hold to pet."
     >
+      <span ref={hintRef} className="tanuki-hint" aria-hidden="true">hold to pet</span>
       <Canvas
         key={glKey}
         dpr={1}
-        gl={{ alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }}
+        gl={{ alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }}
         frameloop="demand"
         onCreated={({ gl }) => {
           gl.domElement.addEventListener('webglcontextlost', (e) => {
@@ -568,8 +671,8 @@ export default function Tanuki() {
           WebkitMaskImage: 'linear-gradient(to bottom, #000 88%, transparent 100%)',
         }}
       >
-        <TanukiShader hoverRef={hoverRef} mouseRef={mouseRef} happyRef={happyRef} petRef={petRef} />
-        <RenderWhileVisible visible={visible} mouseRef={mouseRef} hoverRef={hoverRef} happyRef={happyRef} />
+        <TanukiShader hoverRef={hoverRef} mouseRef={mouseRef} happyRef={happyRef} petRef={petRef} holdRef={holdRef} />
+        <RenderWhileVisible visible={visible} mouseRef={mouseRef} hoverRef={hoverRef} happyRef={happyRef} holdRef={holdRef} />
       </Canvas>
       <JoyLines show={happy} />
       {hearts.map((h) => <Heart key={h.id} x={h.x} />)}
