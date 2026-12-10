@@ -13,7 +13,7 @@ import { useRef, useEffect } from 'react'
    Self-pausing rAF loop — stops once the stroke has retracted.
    Skips on touch devices and reduced motion.                    */
 
-const INK = 'rgba(237, 232, 223, 0.9)'  // --text
+const INK = 'rgba(42, 28, 23, 0.85)'  // --text
 const HEAD_WIDTH = 2.6  // px, at the tip
 const MAX_POINTS = 26   // frames of history = trail length
 const FOLLOW_MS = 22    // tip ease time constant; lower = tighter

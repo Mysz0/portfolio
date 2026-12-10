@@ -4,8 +4,8 @@
   "description": "Hyruki portfolio website",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#141413",
-  "theme_color": "#141413",
+  "background_color": "#ECD9BF",
+  "theme_color": "#ECD9BF",
   "icons": [
     {
       "src": "/favicon.svg",

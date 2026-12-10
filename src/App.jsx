@@ -7,7 +7,7 @@ import Contact from './components/Contact'
 import Footer from './components/Footer'
 import InkTrailCanvas from './components/InkTrailCanvas'
 import WindGust from './components/WindGust'
-import RainCanvas from './components/RainCanvas'
+import Loader from './components/Loader'
 
 const ShaderBackground = lazy(() => import('./components/ShaderBackground'))
 
@@ -28,7 +28,7 @@ export default function App() {
       <Suspense fallback={null}>
         <ShaderBackground />
       </Suspense>
-      <RainCanvas />
+      <Loader />
       <InkTrailCanvas />
       <WindGust />
 

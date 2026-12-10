@@ -11,8 +11,8 @@ import { gust } from './wind'
    Self-pausing rAF loop — stops when no streaks remain.
    Skips on reduced motion.                                   */
 
-const PAPER = '237, 232, 223'
-const INK = '183, 55, 46'  // --accent
+const PAPER = '42, 28, 23'
+const INK = '224, 112, 58'  // --accent
 const GUST_THRESHOLD = 2.2  // px/ms
 const MAX_STREAKS = 80
 

@@ -73,162 +73,6 @@ function CoverPeek({ active, pressed, eyeRef }) {
   )
 }
 
-function CoverDeveloperCore({ active, hovered, pressed }) {
-  const [slashDown, setSlashDown] = useState(false)
-
-  useEffect(() => {
-    if (!active) return
-    const onKeyDown = (e) => { if (e.key === '/') setSlashDown(true) }
-    const onKeyUp = (e) => { if (e.key === '/') setSlashDown(false) }
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('keyup', onKeyUp)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('keyup', onKeyUp)
-    }
-  }, [active])
-
-  const tools = [
-    'palette', 'password', 'qr code', 'colour',
-    'json', 'diff', 'markdown', 'units',
-    'lorem', 'timer', 'stack',
-  ]
-  const depressed = pressed || slashDown
-
-  return (
-    <div className="w-full h-full bg-[#050505] p-[8%] flex flex-col justify-between select-none text-left">
-      <div>
-        <div className="font-mono font-bold text-[19px] sm:text-[22px] leading-none text-white tracking-tight">
-          hyruki tools
-        </div>
-        <div className="font-mono text-[6px] sm:text-[6.8px] text-[#848484] mt-1 whitespace-nowrap">
-          browser utilities. no data leaves your device.
-        </div>
-      </div>
-
-      <div className="flex flex-col items-center my-auto">
-        <div
-          className="w-[62px] h-[62px] sm:w-[74px] sm:h-[74px] rounded-[11px] flex items-center justify-center p-[6px]"
-          style={{
-            background: '#0d0d0d',
-            border: `1.5px solid ${hovered || depressed ? '#424242' : '#2b2b2b'}`,
-            transform: depressed ? 'translateY(2px) scale(0.96)' : 'translateY(0) scale(1)',
-            boxShadow: depressed ? '0 2px 6px rgba(0,0,0,0.85)' : '0 6px 14px rgba(0,0,0,0.75)',
-            transition: 'transform 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 200ms ease',
-          }}
-        >
-          <div className="w-full h-full rounded-[7px] bg-[#161616] flex items-center justify-center font-mono text-[32px] sm:text-[38px] text-[#f2f2f2] leading-none">
-            /
-          </div>
-        </div>
-        <span className="font-mono text-[8px] sm:text-[9px] text-[#7a7a7a] mt-2">search</span>
-      </div>
-
-      <div className="grid grid-cols-4 gap-x-1 gap-y-1 font-mono text-[5.5px] sm:text-[6.5px] leading-tight">
-        {tools.map((t, i) => (
-          <div key={t} className="truncate">
-            <span className="text-[#4a4a4a] mr-1">{String(i + 1).padStart(2, '0')}</span>
-            <span className="text-[#9e9e9e]">{t}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function CoverStackConfig({ active, hovered, pressed }) {
-  const layers = ['BACKEND', 'STYLING', 'FRONTEND', 'RUNTIME']
-  const spread = pressed ? -1.5 : active && hovered ? 3.2 : active ? 1 : 0
-
-  return (
-    <svg viewBox="0 0 260 260" className="w-full h-full block select-none" aria-hidden="true">
-      <defs>
-        <linearGradient id="sc-bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#08090f" />
-          <stop offset="100%" stopColor="#0b0b12" />
-        </linearGradient>
-        <radialGradient id="sc-g1" cx="16%" cy="18%" r="52%">
-          <stop offset="0%" stopColor="rgba(45,70,165,0.34)" />
-          <stop offset="100%" stopColor="rgba(0,0,0,0)" />
-        </radialGradient>
-        <radialGradient id="sc-g2" cx="88%" cy="86%" r="54%">
-          <stop offset="0%" stopColor="rgba(104,44,142,0.28)" />
-          <stop offset="100%" stopColor="rgba(0,0,0,0)" />
-        </radialGradient>
-        <pattern id="sc-dots" width="12" height="12" patternUnits="userSpaceOnUse">
-          <circle cx="6" cy="6" r="0.65" fill="rgba(255,255,255,0.09)" />
-        </pattern>
-      </defs>
-
-      <rect width="260" height="260" fill="url(#sc-bg)" />
-      <rect width="260" height="260" fill="url(#sc-g1)" />
-      <rect width="260" height="260" fill="url(#sc-g2)" />
-      <rect width="260" height="260" fill="url(#sc-dots)" />
-
-      <text
-        x="130"
-        y="46"
-        textAnchor="middle"
-        fill="#ecebf0"
-        style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontWeight: 600, fontSize: '28px' }}
-      >
-        Tech Stack
-      </text>
-      <text
-        x="130"
-        y="72"
-        textAnchor="middle"
-        fill="#ecebf0"
-        style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontWeight: 600, fontSize: '28px' }}
-      >
-        Architect
-      </text>
-      <text
-        x="130"
-        y="90"
-        textAnchor="middle"
-        fill="#8b8b96"
-        style={{ fontFamily: 'Sora, system-ui, sans-serif', fontSize: '6.8px' }}
-      >
-        Select your technologies. Get the commands. Ship it.
-      </text>
-
-      {layers.map((label, i) => {
-        const cy = 216 - i * 25
-        const dy = (1.5 - i) * spread
-        const w = 82
-        const h = 38
-        const top = i === 3
-        return (
-          <g
-            key={label}
-            style={{
-              transform: `translateY(${dy.toFixed(1)}px)`,
-              transition: `transform ${260 + i * 30}ms cubic-bezier(0.23, 1, 0.32, 1)`,
-            }}
-          >
-            <polygon
-              points={`130,${cy - h / 2} ${130 + w},${cy} 130,${cy + h / 2} ${130 - w},${cy}`}
-              fill={top ? '#1f2130' : '#12131c'}
-              stroke={top ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.16)'}
-              strokeWidth="1"
-            />
-            <text
-              x="130"
-              y={cy + 2.6}
-              textAnchor="middle"
-              fill={top ? '#e6e7f2' : '#7b7c90'}
-              style={{ fontFamily: 'Sora, system-ui, sans-serif', fontWeight: 600, fontSize: '7.5px', letterSpacing: '0.08em' }}
-            >
-              {label}
-            </text>
-          </g>
-        )
-      })}
-    </svg>
-  )
-}
-
 const XD_CHARMS = [
   { id: 'disco', src: '/library/xd-disco.png', u: 0.19, k: 26, c: 2.35 },
   { id: 'heart', src: '/library/xd-heart.png', u: 0.395, k: 33, c: 2.6 },
@@ -250,7 +94,7 @@ function bezierPoint(u, p1x, p1y) {
   return { x, y, deg: (Math.atan2(dy, dx) * 180) / Math.PI }
 }
 
-function CoverXd({ p, active, innerRef }) {
+export function CoverXd({ p, active, innerRef }) {
   const wrapRef = useRef(null)
   const shadowPathRef = useRef(null)
   const linkRefs = useRef([])
@@ -728,12 +572,6 @@ function ProjectArtwork({ p, active, hovered, pressed, eyeRef, innerRef }) {
   }
   if (p.id === 'fidget') {
     return <CoverFidget active={active} hovered={hovered} pressed={pressed} />
-  }
-  if (p.cover?.draw === 'developerCore') {
-    return <CoverDeveloperCore active={active} hovered={hovered} pressed={pressed} />
-  }
-  if (p.cover?.draw === 'stackConfig') {
-    return <CoverStackConfig active={active} hovered={hovered} pressed={pressed} />
   }
 
   const scale = p.cover?.scale ?? 1

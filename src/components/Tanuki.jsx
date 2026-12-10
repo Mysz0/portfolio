@@ -47,7 +47,7 @@ const fragmentShader = `
   uniform float uTurn;
   varying vec2 vUv;
 
-  const vec3 MOON = vec3(0.92, 0.89, 0.82);
+  const vec3 MOON = vec3(1.0, 0.95, 0.88);  // warm daylight rim
   // World space: high, to the left, and behind the tanuki (away from camera)
   const vec3 L = vec3(-0.36, 0.8, -0.48);
 
@@ -235,18 +235,21 @@ const fragmentShader = `
 
     vec3 col;
     if (mat > 4.5 || mat < 2.5) {
-      vec3 base = (mat > 1.5 && mat < 2.5) ? vec3(0.022, 0.02, 0.019) : vec3(0.04, 0.036, 0.033);
-      if (mat > 4.5) base = mix(base, vec3(0.022, 0.02, 0.019), fract(mat));  // darker toward the tail tip
-      col = base * (0.75 + 0.5 * dif) + MOON * rim * 0.55;
-      // Fringe strands backlit by the moon glow on its side, stay dark elsewhere
-      if (!hit) col = base + MOON * toward * 0.8;
+      // Persimmon fur, roasted-bean mask, legs and tail tip
+      vec3 fur = vec3(0.878, 0.439, 0.227);
+      vec3 bean = vec3(0.165, 0.110, 0.090);
+      vec3 base = (mat > 1.5 && mat < 2.5) ? bean : fur;
+      if (mat > 4.5) base = mix(fur, bean, smoothstep(0.2, 0.9, fract(mat)));  // darker toward the tail tip
+      col = base * (0.68 + 0.42 * dif) + MOON * rim * 0.22;
+      if (!hit) col = base * 0.95;
     } else if (mat > 3.5) {
       // Eye: dark with a small catchlight, seen when it looks back
-      col = vec3(0.012);
+      col = vec3(0.10, 0.06, 0.05);
       col += MOON * 0.9 * smoothstep(0.86, 0.97, dot(n, normalize(vec3(-0.4, 0.5, 0.75))));
     } else {
       // Stone: moonlight on its top face, damp and dark below
-      col = vec3(0.046, 0.046, 0.044) * (0.6 + 0.9 * dif) + MOON * rim * 0.3;
+      // Mossy stone
+      col = vec3(0.369, 0.502, 0.282) * (0.72 + 0.42 * dif) + MOON * rim * 0.12;
     }
 
     gl_FragColor = vec4(col, alpha);

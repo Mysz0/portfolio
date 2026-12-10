@@ -283,21 +283,25 @@
 /* ============ THEME VARIABLES ============ */
 
 :root {
-  --bg: #141413;
-  --bg-card: #13120F;
-  --bg-card-hover: #1C1B17;
-  --border: rgba(240, 232, 220, 0.07);
-  --border-hover: rgba(240, 232, 220, 0.14);
-  --text: #EDE8DF;
-  --text-body: #C4BFB4;
-  --text-muted: #9E998F;
-  --accent: #B7372E;
-  --accent-soft: rgba(183, 55, 46, 0.08);
-  --grid-color: rgba(240, 232, 220, 0.02);
-  --ambient-glow: rgba(183, 55, 46, 0.015);
-  color-scheme: dark;
+  /* Kinako paper, persimmon, moss, roasted bean */
+  --bg: #ECD9BF;
+  --bg-card: #E6D0B3;
+  --bg-card-hover: #E0C8A8;
+  --border: rgba(42, 28, 23, 0.14);
+  --border-hover: rgba(42, 28, 23, 0.32);
+  --text: #2A1C17;
+  --text-body: #3F2C25;
+  --text-muted: #6E5A4E;
+  --accent: #E0703A;
+  --accent-deep: #B9521F;
+  --moss: #5E8048;
+  --moss-deep: #4B6A38;
+  --on-moss: #F4EAD9;
+  --accent-soft: rgba(224, 112, 58, 0.12);
+  --grid-color: rgba(42, 28, 23, 0.03);
+  --ambient-glow: rgba(224, 112, 58, 0.04);
+  color-scheme: light;
 }
-
 
 /* ============ BASE ============ */
 
@@ -321,7 +325,7 @@ body {
 /* ============ TYPOGRAPHY ============ */
 
 .heading-accent {
-  color: var(--text);
+  color: var(--accent);
   font-family: var(--font-sans, "Sora", system-ui, sans-serif);
   font-weight: 600;
   font-style: normal;
@@ -445,8 +449,8 @@ body {
 }
 
 .btn-primary {
-  background: var(--text);
-  color: var(--bg);
+  background: var(--moss);
+  color: var(--on-moss);
 }
 
 .btn-primary span {
@@ -461,8 +465,8 @@ body {
 
 @media (hover: hover) and (pointer: fine) {
   .btn-primary:hover {
-    background: var(--accent);
-    color: #fff;
+    background: var(--moss-deep);
+    color: var(--on-moss);
   }
 
   .btn-secondary:hover {
@@ -538,7 +542,7 @@ body {
   width: 5.5%;
   /* Moonlit off-white like the moon and the joy lines, with a soft glow */
   fill: var(--text);
-  filter: drop-shadow(0 0 5px rgba(237, 232, 223, 0.45));
+  filter: none;
   pointer-events: none;
   opacity: 0;
   transform-origin: 50% 80%;
@@ -739,6 +743,116 @@ body {
     align-items: center;
     gap: 40px;
   }
+}
+
+/* ============ PROJECT STAGE ============ */
+/* No box: each project sits straight on the paper, in its own real form. */
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  height: clamp(220px, 30vw, 300px);
+}
+
+.ur-ribbon { position: absolute; inset: 0; margin: 0; }
+.ur-ribbon svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ur-ribbon__road {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 45px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ur-ribbon__text {
+  fill: var(--bg);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 26px;
+  font-weight: 700;
+  font-synthesis: none;
+  letter-spacing: .2px;
+  line-height: 1;
+  baseline-shift: -.365em;
+}
+
+.stage .knob-scene { width: 100%; }
+
+.stage-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.stage-switch button {
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.stage-switch button:hover { color: var(--text); }
+.stage-switch button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.stage-switch button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.stage-xd {
+  height: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 28px;
+  overflow: hidden;
+  background: #26407a;
+  box-shadow: 0 30px 60px -30px rgba(42, 28, 23, 0.6);
+}
+
+.stage-browser {
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--border), 0 30px 60px -30px rgba(42, 28, 23, 0.55);
+}
+
+.stage-browser__bar {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #F3ECE1;
+  border-bottom: 1px solid rgba(42, 28, 23, 0.08);
+}
+
+.stage-browser__bar span {
+  width: 10px;
+  height: 10px;
+  border-radius: 99px;
+  background: rgba(42, 28, 23, 0.18);
+}
+
+.stage-browser img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top;
 }
 
 /* ============ PROJECT DECK ============ */
