@@ -64,7 +64,7 @@ function FidgetStage({ paused }) {
   const [mode, setMode] = useState('lights')
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-14">
-      <div className="w-[min(280px,56%)]">
+      <div className="w-[min(360px,56%)]">
         <Suspense fallback={null}>
           <KnobDemo mode={mode} pack={0} palette={1} effect={1} paused={paused} />
         </Suspense>

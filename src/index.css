@@ -303,11 +303,29 @@
   color-scheme: light;
 }
 
-/* While the ink is moving, SmearInk draws this text itself; the real
-   text stays in place (selectable, read aloud) but unpainted. */
-.smear-live [data-smear],
-.smear-live [data-smear] * {
-  -webkit-text-fill-color: transparent;
+/* RollText: on hover the label rolls down, a copy dropping in from
+   above, letter by letter. Leaving snaps back invisibly (same text). */
+.roll {
+  display: inline-flex;
+  overflow: hidden;
+  line-height: 1.25em;
+  height: 1.25em;
+  vertical-align: middle;
+}
+.roll > span {
+  display: inline-block;
+  text-shadow: 0 -1.25em currentColor;
+}
+@keyframes roll-down {
+  from { transform: translateY(0); }
+  to { transform: translateY(1.25em); }
+}
+@media (hover: hover) {
+  .roll-host:hover .roll > span { animation: roll-down 460ms cubic-bezier(0.65, 0, 0.25, 1) calc(var(--i) * 24ms) both; }
+}
+.roll-host:focus-visible .roll > span { animation: roll-down 460ms cubic-bezier(0.65, 0, 0.25, 1) calc(var(--i) * 24ms) both; }
+@media (prefers-reduced-motion: reduce) {
+  .roll > span { animation: none !important; }
 }
 
 /* ============ BASE ============ */
@@ -544,10 +562,10 @@ body {
 /* Heart by the tanuki's face on click: pop with a little overshoot,
    one heartbeat, then drift up and fade */
 .tanuki-hint {
-  position: absolute;
+  position: fixed;
   left: 0;
   top: 0;
-  z-index: 2;
+  z-index: 60;
   pointer-events: none;
   white-space: nowrap;
   padding: 4px 10px;
@@ -560,7 +578,7 @@ body {
   scale: 0.85;
   transition: opacity 160ms ease, scale 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-[data-over="true"] > .tanuki-hint { opacity: 1; scale: 1; }
+.tanuki-hint[data-show="true"] { opacity: 1; scale: 1; }
 @media (hover: none) { .tanuki-hint { display: none; } }
 
 .tanuki-heart {
@@ -795,8 +813,41 @@ body {
 .stage {
   position: relative;
   width: 100%;
-  height: clamp(220px, 30vw, 300px);
+  height: clamp(240px, 62vw, 380px);
 }
+@media (min-width: 1024px) {
+  .stage { height: clamp(380px, min(42vw, 68svh), 680px); }
+}
+
+/* ============ PROJECT INDEX ============ */
+.project-index { border-top: 1px solid var(--border); }
+.project-index__row {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr auto;
+  align-items: baseline;
+  width: 100%;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-muted);
+  transition: color 200ms ease, padding-left 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.project-index__no, .project-index__year { font-family: var(--font-mono); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.project-index__name {
+  font-size: clamp(1.75rem, 3.4vw, 3.25rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+.project-index__row[aria-selected="true"] { color: var(--accent); padding-left: 0.75rem; }
+.project-index__row[aria-selected="true"] .project-index__no,
+.project-index__row[aria-selected="true"] .project-index__year { color: var(--text); }
+@media (hover: hover) {
+  .project-index__row:hover { color: var(--text); }
+  .project-index__row[aria-selected="true"]:hover { color: var(--accent); }
+}
+.project-index__row:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 .ur-ribbon { position: absolute; inset: 0; margin: 0; }
 .ur-ribbon svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }

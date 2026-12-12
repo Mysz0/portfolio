@@ -2,7 +2,6 @@ import { useState, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowRight } from 'lucide-react'
 import WindText from './WindText'
-import ProjectDeck from './ProjectDeck'
 import ProjectStage from './ProjectStage'
 
 const projects = [
@@ -115,8 +114,6 @@ const projects = [
 
 const ease = [0.22, 1, 0.36, 1]
 
-const stageVariants = { enter: {}, center: {}, exit: {} }
-
 function Explore({ p }) {
   const external = p.link.startsWith('http')
   return (
@@ -148,108 +145,101 @@ export default function Projects() {
   const dir = dirRef.current
 
   return (
-    <section id="projects" className="py-16 sm:py-22 max-w-6xl mx-auto px-6 sm:px-8">
-      <div className="mb-4 sm:mb-6">
-        <WindText className="text-5xl sm:text-7xl heading-accent">
+    <section id="projects" className="relative min-h-[100svh] px-5 sm:px-10 lg:px-14 pt-20 sm:pt-28 pb-16 sm:pb-24">
+      <div className="flex items-start gap-3 sm:gap-5 mb-8 sm:mb-14">
+        <WindText className="text-[17vw] lg:text-[11.5vw] leading-[0.85] tracking-[-0.045em] heading-accent whitespace-nowrap">
           Projects
         </WindText>
+        <span className="mt-[1.2vw] font-mono text-sm sm:text-base text-[var(--text-muted)] tabular-nums">
+          ({String(projects.length).padStart(2, '0')})
+        </span>
       </div>
 
-      {/* Clean floating covers — drag, scroll sideways or click */}
-      <ProjectDeck projects={projects} active={active} onPick={pick} />
-
-      {/* Synced text switcher */}
-      <div
-        className="relative z-10 mt-1 flex flex-wrap justify-center gap-x-1 gap-y-1"
-        role="tablist"
-        aria-label="Projects"
-        onKeyDown={(e) => {
-          const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
-          if (!step) return
-          e.preventDefault()
-          const next = (active + step + projects.length) % projects.length
-          pick(next)
-          e.currentTarget.children[next]?.focus()
-        }}
-      >
-        {projects.map((q, i) => (
-          <button
-            key={q.id}
-            type="button"
-            role="tab"
-            aria-selected={i === active}
-            tabIndex={i === active ? 0 : -1}
-            aria-controls="project-detail"
-            onClick={() => pick(i)}
-            className={`relative rounded-full px-3.5 py-1.5 text-sm transition-colors duration-200 active:scale-[0.97] cursor-pointer ${
-              i === active ? 'text-[var(--bg)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            {i === active && (
-              <motion.span
-                layoutId="signboard-pick"
-                className="absolute inset-0 rounded-full bg-[var(--text)]"
-                transition={{ type: 'spring', stiffness: 420, damping: 30, mass: 0.7 }}
-              />
-            )}
-            <span className="relative">{q.title}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="relative mt-6 sm:mt-8">
-        <AnimatePresence mode="popLayout" custom={dir} initial={false}>
-          <motion.div
-            key={p.id}
-            id="project-detail"
-            role="tabpanel"
-            custom={dir}
-            className="mx-auto max-w-4xl grid md:grid-cols-2 gap-6 md:gap-10 items-center"
-            variants={stageVariants}
-            initial="enter"
-            animate="center"
-            exit="exit"
-          >
-            {/* Grows out of the picked cover above, then sits as the stage */}
+      <div className="grid lg:grid-cols-[1.35fr_1fr] gap-10 lg:gap-16 items-start">
+        {/* The project itself, working, as big as the screen allows */}
+        <div className="relative lg:sticky lg:top-10 order-2 lg:order-1">
+          <AnimatePresence mode="popLayout" custom={dir} initial={false}>
             <motion.div
-              style={{ transformOrigin: '50% 0%' }}
+              key={p.id}
+              custom={dir}
+              style={{ transformOrigin: '50% 50%' }}
               variants={{
-                enter: (d) => ({ opacity: 0, y: -28, scale: 0.9, x: d * 40 }),
-                center: { opacity: 1, y: 0, scale: 1, x: 0, transition: { type: 'spring', stiffness: 210, damping: 26, mass: 0.9 } },
-                exit: (d) => ({ opacity: 0, x: d * -60, scale: 0.96, transition: { duration: 0.18, ease } }),
+                enter: (d) => ({ opacity: 0, y: d * 40, scale: 0.94 }),
+                center: { opacity: 1, y: 0, scale: 1, transition: { type: 'spring', stiffness: 210, damping: 26, mass: 0.9 } },
+                exit: (d) => ({ opacity: 0, y: d * -40, scale: 0.97, transition: { duration: 0.18, ease } }),
               }}
+              initial="enter"
+              animate="center"
+              exit="exit"
             >
               <ProjectStage p={p} />
             </motion.div>
+          </AnimatePresence>
+        </div>
 
-            <motion.div
-              variants={{
-                enter: (d) => ({ opacity: 0, x: d * 24 }),
-                center: { opacity: 1, x: 0, transition: { type: 'spring', stiffness: 260, damping: 30, delay: 0.08 } },
-                exit: { opacity: 0, transition: { duration: 0.12 } },
-              }}
-            >
-              <div className="flex items-baseline justify-between gap-6">
-                <h3 data-smear="" className="heading-accent text-4xl sm:text-5xl leading-none">{p.title}</h3>
-                <span className="text-xs font-mono text-[var(--text-muted)] shrink-0">{p.year}</span>
-              </div>
-              <p data-smear="" className="mt-3 leading-relaxed text-[var(--text-body)]">{p.line}</p>
+        <div className="order-1 lg:order-2">
+          {/* Index: the project names are the picker */}
+          <div
+            className="project-index"
+            role="tablist"
+            aria-label="Projects"
+            aria-orientation="vertical"
+            onKeyDown={(e) => {
+              const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+              if (!step) return
+              e.preventDefault()
+              const next = (active + step + projects.length) % projects.length
+              pick(next)
+              e.currentTarget.children[next]?.focus()
+            }}
+          >
+            {projects.map((q, i) => (
+              <button
+                key={q.id}
+                type="button"
+                role="tab"
+                aria-selected={i === active}
+                tabIndex={i === active ? 0 : -1}
+                aria-controls="project-detail"
+                onClick={() => pick(i)}
+                className="project-index__row"
+              >
+                <span className="project-index__no">{String(i + 1).padStart(2, '0')}</span>
+                <span data-smear="" className="project-index__name">{q.title}</span>
+                <span className="project-index__year">{q.year}</span>
+              </button>
+            ))}
+          </div>
 
-              <ul data-smear="" className="mt-5 space-y-1.5">
-                {p.facts.map(([k, v]) => (
-                  <li key={k} className="text-[var(--text-muted)]">
-                    <span className="font-semibold text-[var(--text)]">{k}</span> {v}
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-4 text-xs text-[var(--text-muted)]">{p.tech.join(' · ')}</p>
+          <div className="relative mt-8 sm:mt-10 min-h-[17rem]">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                key={p.id}
+                id="project-detail"
+                role="tabpanel"
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0, transition: { type: 'spring', stiffness: 260, damping: 30, delay: 0.06 } }}
+                exit={{ opacity: 0, transition: { duration: 0.12 } }}
+              >
+                <p data-smear="" className="text-xl sm:text-2xl leading-snug tracking-[-0.01em] text-[var(--text)] max-w-[34ch]">{p.line}</p>
 
-              <div className="mt-6">
-                <Explore p={p} />
-              </div>
-            </motion.div>
-          </motion.div>
-        </AnimatePresence>
+                <ul data-smear="" className="mt-6 grid grid-cols-3 gap-4 max-w-md">
+                  {p.facts.map(([k, v]) => (
+                    <li key={k} className="text-sm text-[var(--text-muted)]">
+                      <span className="block text-base font-semibold text-[var(--text)]">{k}</span>
+                      {v}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-5 font-mono text-xs text-[var(--text-muted)]">{p.tech.join(' · ')}</p>
+
+                <div className="mt-7">
+                  <Explore p={p} />
+                </div>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
       </div>
     </section>
   )

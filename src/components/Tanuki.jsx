@@ -1,4 +1,5 @@
 import { useRef, useMemo, useEffect, useState, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { onTanukiHappy } from './tanukiMood'
@@ -578,7 +579,7 @@ export default function Tanuki() {
       }
       prev = { x: e.clientX, y: e.clientY, t: now }
       // The "hold to pet" hint rides along with the cursor over the tanuki
-      if (hintRef.current) hintRef.current.style.transform = `translate(${e.clientX - r.left + 18}px, ${e.clientY - r.top - 10}px)`
+      if (hintRef.current) hintRef.current.style.transform = `translate(${e.clientX + 18}px, ${e.clientY - 10}px)`
     }
     window.addEventListener('pointermove', onMove, { passive: true })
     const offHappy = onTanukiHappy((v) => {
@@ -627,6 +628,7 @@ export default function Tanuki() {
     hoverRef.current = over
     const el = wrapRef.current
     if (el) el.dataset.over = over ? 'true' : 'false'
+    if (hintRef.current) hintRef.current.dataset.show = over ? 'true' : 'false'
   }, [])
 
   const handlePet = useCallback((e) => {
@@ -639,10 +641,17 @@ export default function Tanuki() {
     setTimeout(() => setHearts((h) => h.filter((x) => x.id !== id)), 1600)
   }, [])
 
+  // The fur is raymarched per pixel, so the larger desktop tanuki renders
+  // at about the pixel count of the old 340px one and is scaled up; its
+  // edges are soft fur, so the difference doesn't show
+  const renderScale = typeof window !== 'undefined' && window.innerWidth >= 1024
+    ? Math.min(1, 400 / Math.min(window.innerWidth * 0.38, 560))
+    : 1
+
   return (
     <div
       ref={wrapRef}
-      className="absolute bottom-0 right-[1%] sm:right-[5%] w-[190px] h-[170px] sm:w-[340px] sm:h-[300px] z-10 select-none data-[over=true]:cursor-pointer"
+      className="absolute bottom-0 right-[1%] sm:right-[4%] w-[190px] h-[170px] sm:w-[340px] sm:h-[300px] lg:w-[min(38vw,560px)] lg:h-[min(33.5vw,494px)] z-10 select-none data-[over=true]:cursor-pointer"
       onClick={handlePet}
       data-over="false"
       onPointerDown={(e) => { if (onTanuki(e, e.currentTarget)) holdRef.current = performance.now() }}
@@ -653,10 +662,11 @@ export default function Tanuki() {
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handlePet() }}
       aria-label="Tanuki watching the moon. Click or hold to pet."
     >
-      <span ref={hintRef} className="tanuki-hint" aria-hidden="true">hold to pet</span>
+      {/* On the page body, so it sits above the ink portal canvas */}
+      {createPortal(<span ref={hintRef} className="tanuki-hint" data-show="false" aria-hidden="true">hold to pet</span>, document.body)}
       <Canvas
         key={glKey}
-        dpr={1}
+        dpr={renderScale}
         gl={{ alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }}
         frameloop="demand"
         onCreated={({ gl }) => {

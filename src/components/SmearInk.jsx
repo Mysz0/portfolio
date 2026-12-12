@@ -2,20 +2,18 @@ import { useEffect, useRef } from 'react'
 import { isRevealing } from './intro'
 
 /* ── SmearInk ───────────────────────────────────────────────
-   Moving the mouse opens a portal that follows and drifts
-   with the motion, and the big text it passes over smears
-   along the stroke with split red/cyan edges, then settles.
+   Moving the mouse opens a portal that follows the stroke. Through it
+   is the same page made of floating ink (suminagashi): text, tanuki,
+   covers and icons redrawn in sumi, persimmon and moss. Around it, the
+   text the stroke passes over smears with split red/cyan edges.
 
-   How: a quarter-res WebGL2 field holds the mouse's velocity
-   (rg) and ink density (b); each frame it is carried along its
-   own velocity, blurred a little and faded. Text marked
-   [data-smear] is redrawn into a 2D canvas at its exact on-screen
-   place (every WindText letter with its own transform), and the
-   final shader samples that canvas pulled back along the field's
-   velocity. Only while the ink is alive: the real text is hidden
-   (text-fill transparent, still selectable and read aloud) and
-   shown again once the ink has faded. No WebGL2, a touch screen
-   or reduced motion: nothing happens and the page is untouched. */
+   How: a half-res WebGL2 field holds the mouse's velocity (rg) and
+   portal density (b). All other work stays inside a box round the
+   cursor's last ~1.2 s of path: the text and element layers are drawn
+   and uploaded only for that box, and the final pass is scissored to
+   it. The page's own text stays visible; the shader paints paper only
+   over letters it is drawing smeared. No WebGL2, a touch screen or
+   reduced motion: nothing happens and the page is untouched. */
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -65,6 +63,8 @@ precision highp float;
 uniform sampler2D uField;
 uniform sampler2D uText;
 uniform sampler2D uElems;
+uniform vec4 uTL;   // text layer: left, top (css px), dpr / width, dpr / height
+uniform vec4 uEL;   // element layer, same
 uniform vec2 uRes;
 uniform float uTime;
 in vec2 vUv;
@@ -77,28 +77,43 @@ float vnoise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
 }
 
+// The layers only cover a box round the cursor's recent path
+vec4 layer(sampler2D s, vec4 L, vec2 uv) {
+  vec2 p = vec2(uv.x * uRes.x, (1.0 - uv.y) * uRes.y) - L.xy;
+  vec2 t = vec2(p.x * L.z, 1.0 - p.y * L.w);
+  if (t.x < 0.0 || t.y < 0.0 || t.x > 1.0 || t.y > 1.0) return vec4(0.0);
+  return texture(s, t);
+}
+
 void main() {
   vec4 f = texture(uField, vUv);
-  vec2 vel = f.rg / uRes;          // uv per frame
+  vec2 mv = f.rg;
+  vec2 vel = mv / uRes;            // uv per frame
   float dens = f.b;
 
   // ── Smeared text: averaged along the motion, channels pulled apart ──
   vec2 dir = vel * 2.8;
   vec2 split = vel * 0.55;
-  float jit = hash(gl_FragCoord.xy + fract(uTime) * 61.0) / 15.0;
-  vec4 acc = vec4(0.0);
-  float wsum = 0.0;
-  for (int i = 0; i < 16; i++) {
-    float t = float(i) / 15.0 + jit;
-    float w = 1.0 - min(t, 1.0) * 0.8;
-    vec2 uv = vUv - dir * t;
-    vec4 r = texture(uText, uv + split);
-    vec4 g = texture(uText, uv);
-    vec4 b = texture(uText, uv - split);
-    acc += vec4(r.r, g.g, b.b, max(max(r.a, g.a), b.a)) * w;
-    wsum += w;
+  vec4 text;
+  // Most of the screen isn't moving: one plain read there, no smear loop
+  if (length(mv) < 0.15) {
+    text = layer(uText, uTL, vUv);
+  } else {
+    float jit = hash(gl_FragCoord.xy + fract(uTime) * 61.0) / 15.0;
+    vec4 acc = vec4(0.0);
+    float wsum = 0.0;
+    for (int i = 0; i < 16; i++) {
+      float t = float(i) / 15.0 + jit;
+      float w = 1.0 - min(t, 1.0) * 0.8;
+      vec2 uv = vUv - dir * t;
+      vec4 r = layer(uText, uTL, uv + split);
+      vec4 g = layer(uText, uTL, uv);
+      vec4 b = layer(uText, uTL, uv - split);
+      acc += vec4(r.r, g.g, b.b, max(max(r.a, g.a), b.a)) * w;
+      wsum += w;
+    }
+    text = acc / wsum;
   }
-  vec4 text = acc / wsum;
 
   // ── Portal: a crisp hole in the page, lit at the rim, and through it
   //    floating ink (suminagashi) slowly turning on a dark ground ──
@@ -127,7 +142,8 @@ void main() {
 
   // Every element (text, tanuki, covers, images) as a print in floating
   // ink: its own light and dark bend the rings, so its detail shows through
-  vec4 el = texture(uElems, vUv);
+  vec4 el = layer(uElems, uEL, vUv);
+  float orig = layer(uText, uTL, vUv).a;
   float shape = max(el.a, text.a);
   vec3 ec = el.a > 0.001 ? el.rgb / el.a : vec3(0.0);
   float lum = dot(ec, vec3(0.3, 0.55, 0.15));
@@ -156,9 +172,13 @@ void main() {
   col.rgb += light * rim * 0.8 * (1.0 - inside * 0.6);
   col.a = max(col.a, rim * 0.8);
 
-  // Outside the portal the text is the page's own, smeared by the stroke
-  vec4 tOut = text * (1.0 - inside);
-  col = tOut + col * (1.0 - tOut.a);
+  // Outside the portal the page's own text shows. Where the stroke moves,
+  // paint paper over its letters and draw them smeared on top instead.
+  float moving = smoothstep(0.05, 0.9, length(mv)) * (1.0 - inside);
+  vec4 cover = vec4(vec3(0.925, 0.851, 0.749), 1.0) * min(orig * 3.0, 1.0);
+  cover = text + cover * (1.0 - text.a);
+  cover *= moving;
+  col = cover + col * (1.0 - cover.a);
   o = col;
 }`
 
@@ -218,7 +238,16 @@ function metrics(ctx, font) {
 
 const fontOf = (cs) => `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
 
+const opCache = new WeakMap()
 function opacityChain(el) {
+  const now = performance.now()
+  const c = opCache.get(el)
+  if (c && now - c.t < 250) return c.o
+  const o = opacityRaw(el)
+  opCache.set(el, { o, t: now })
+  return o
+}
+function opacityRaw(el) {
   let o = 1
   for (let e = el; e && e !== document.body; e = e.parentElement) {
     const v = parseFloat(getComputedStyle(e).opacity)
@@ -262,38 +291,61 @@ function drawWindLetters(ctx, el, alpha, H) {
 
 const range = typeof document !== 'undefined' ? document.createRange() : null
 
-function drawPlainText(ctx, el, alpha, H) {
+/* Where each glyph sits, relative to its element. Measuring letters is the
+   slow part, so it's done once and redone only when the element changes
+   size or text, or after a while (colour changes on hover etc.). */
+const glyphCache = new WeakMap()
+function glyphsOf(ctx, el, box) {
+  const now = performance.now()
+  const text = el.textContent
+  const c = glyphCache.get(el)
+  if (c && c.w === box.width && c.h === box.height && c.text === text && now - c.t < 1500) return c.runs
+  const runs = []
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node.textContent
-    if (!text.trim()) continue
+    const t = node.textContent
+    if (!t.trim()) continue
     const cs = getComputedStyle(node.parentElement)
     const font = fontOf(cs)
     const { asc, desc } = metrics(ctx, font)
-    ctx.font = font
-    ctx.fillStyle = cs.color
-    ctx.globalAlpha = alpha
-    for (let i = 0; i < text.length; i++) {
-      const c = text[i]
-      if (c === ' ' || c === '\n') continue
+    const run = { font, color: cs.color, g: [] }
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i]
+      if (ch === ' ' || ch === '\n') continue
       range.setStart(node, i)
       range.setEnd(node, i + 1)
       const r = range.getBoundingClientRect()
-      if (!r.width || r.bottom < 0 || r.top > H) continue
-      ctx.fillText(c, r.left, r.top + (r.height - asc - desc) / 2 + asc)
+      if (!r.width) continue
+      run.g.push(ch, r.left - box.left, r.top - box.top + (r.height - asc - desc) / 2 + asc)
+    }
+    runs.push(run)
+  }
+  glyphCache.set(el, { w: box.width, h: box.height, text, t: now, runs })
+  return runs
+}
+
+function drawPlainText(ctx, el, alpha, H, box = el.getBoundingClientRect()) {
+  ctx.globalAlpha = alpha
+  for (const run of glyphsOf(ctx, el, box)) {
+    ctx.font = run.font
+    ctx.fillStyle = run.color
+    const g = run.g
+    for (let i = 0; i < g.length; i += 3) {
+      const y = box.top + g[i + 2]
+      if (y < -40 || y > H + 40) continue
+      ctx.fillText(g[i], box.left + g[i + 1], y)
     }
   }
 }
 
-function drawTextLayer(ctx, W, H) {
-  ctx.clearRect(0, 0, W, H)
+function drawTextLayer(ctx, W, H, area) {
   for (const el of document.querySelectorAll('[data-smear]')) {
     const r = el.getBoundingClientRect()
-    if (r.bottom < -50 || r.top > H + 50 || !r.width) continue
+    if (!r.width || r.bottom < area.top || r.top > area.bottom || r.right < area.left || r.left > area.right) continue
     const alpha = opacityChain(el)
     if (!alpha) continue
     if (el.querySelector('[data-wind]')) drawWindLetters(ctx, el, alpha, H)
-    else drawPlainText(ctx, el, alpha, H)
+    else drawPlainText(ctx, el, alpha, H, r)
   }
   ctx.globalAlpha = 1
 }
@@ -342,13 +394,12 @@ function roundRect(ctx, r, rad) {
   ctx.fill()
 }
 
-function drawElementLayer(ctx, W, H, skip, now) {
-  ctx.clearRect(0, 0, W, H)
+function drawElementLayer(ctx, W, H, skip, now, area) {
   const els = document.querySelectorAll('.deck-card, .btn-primary, .btn-secondary, img, svg, canvas, [role="tab"]')
   for (const el of els) {
     if (skip.has(el)) continue
     const r = el.getBoundingClientRect()
-    if (r.width < 6 || r.height < 6 || r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) continue
+    if (r.width < 6 || r.height < 6 || r.bottom < area.top || r.top > area.bottom || r.right < area.left || r.left > area.right) continue
     if (r.width * r.height > W * H * 0.6) continue   // page backgrounds
     if (el.closest('[data-smear], [aria-hidden="true"].pointer-events-none.fixed')) continue
     const alpha = opacityChain(el)
@@ -368,7 +419,7 @@ function drawElementLayer(ctx, W, H, skip, now) {
           ctx.roundRect(r.left, r.top, r.width, r.height, parseFloat(cs.borderTopLeftRadius) || 0)
           ctx.stroke()
         }
-        if (!el.matches('.deck-card')) drawPlainText(ctx, el, alpha, H)
+        if (!el.matches('.deck-card')) drawPlainText(ctx, el, alpha, H, r)
       } else if (el.tagName === 'IMG') {
         if (el.complete && el.naturalWidth) ctx.drawImage(el, r.left, r.top, r.width, r.height)
       } else if (el.tagName === 'CANVAS') {
@@ -425,6 +476,35 @@ export default function SmearInk() {
     const ectx = elemCanvas.getContext('2d')
     const elemTex = layerTex()
     const skip = new Set([canvas])
+    // Size a layer to the box (growing in steps, never every frame), clear
+    // it, and set it up so drawing code can keep using page coordinates
+    const fitLayer = (cv, ctx, a) => {
+      const w = Math.ceil((a.right - a.left) * dpr)
+      const h = Math.ceil((a.bottom - a.top) * dpr)
+      if (cv.width < w || cv.height < h) {
+        cv.width = Math.max(cv.width, Math.ceil(w / 256) * 256)
+        cv.height = Math.max(cv.height, Math.ceil(h / 256) * 256)
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.clearRect(0, 0, Math.min(cv.width, w + 2), Math.min(cv.height, h + 2))
+      ctx.setTransform(dpr, 0, 0, dpr, -a.left * dpr, -a.top * dpr)
+      return [a.left, a.top, dpr / cv.width, dpr / cv.height]
+    }
+    let textL = [0, 0, 0, 0]
+    let elemL = [0, 0, 0, 0]
+    // The layers are only redrawn when the box they cover moves (it snaps to
+    // a coarse grid, so that's rare) or the page scrolls, plus a slow refresh
+    // for things that move on their own (the title's letters, the tanuki)
+    let textKey = ''
+    let elemKey = ''
+    let sinceText = 0
+    let sinceElem = 0
+    // Scroll position each layer was drawn at: while the page scrolls the
+    // layers are slid along with it instead of being redrawn every frame
+    let textS = 0
+    let elemS = 0
+    let lastSY = window.scrollY
+    let still = 0
 
     let W = 0, H = 0, dpr = 1, fw = 0, fh = 0
     let fA = null, fB = null
@@ -434,12 +514,6 @@ export default function SmearInk() {
       dpr = Math.min(window.devicePixelRatio || 1, 2)
       canvas.width = Math.round(W * dpr)
       canvas.height = Math.round(H * dpr)
-      textCanvas.width = canvas.width
-      textCanvas.height = canvas.height
-      tctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      elemCanvas.width = canvas.width
-      elemCanvas.height = canvas.height
-      ectx.setTransform(dpr, 0, 0, dpr, 0, 0)
       fw = Math.ceil(W / 2)
       fh = Math.ceil(H / 2)
       for (const t of [fA, fB]) if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb) }
@@ -458,27 +532,60 @@ export default function SmearInk() {
       if (!mouse.moved) { mouse.px = mouse.x; mouse.py = mouse.y }
       mouse.moved = true
       mouse.last = performance.now()
+      if (ghost.on) {
+        // a real hand takes over from the ghost without a jump
+        ghost.on = false
+        ghost.end = mouse.last
+        mouse.px = mouse.x
+        mouse.py = mouse.y
+      }
       if (!running && isRevealing()) start()
     }
     window.addEventListener('pointermove', onMove, { passive: true })
 
+    /* Idle: after a few still seconds a small portal drifts across the
+       title (or whatever text is in view) on its own, then fades. */
+    const ghost = { on: false, t0: 0, end: -1e9, x0: 0, x1: 0, y: 0, amp: 0, dur: 0 }
+    const beginGhost = (now) => {
+      const els = [...document.querySelectorAll('h1[data-smear], h2[data-smear], h3[data-smear], [data-smear]')]
+      const el = els.find((e) => { const r = e.getBoundingClientRect(); return r.width > 120 && r.top > 40 && r.bottom < H - 40 })
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      const ltr = Math.random() < 0.5
+      ghost.x0 = ltr ? r.left - 60 : r.right + 60
+      ghost.x1 = ltr ? r.right + 60 : r.left - 60
+      ghost.y = r.top + r.height * (0.35 + Math.random() * 0.3)
+      ghost.amp = Math.min(r.height * 0.35, 40)
+      ghost.dur = 1600 + Math.random() * 700
+      ghost.t0 = now
+      ghost.on = true
+      mouse.x = mouse.px = ghost.x0
+      mouse.y = mouse.py = H - ghost.y
+      mouse.moved = true
+      if (!running) start()
+    }
+    const idleTimer = setInterval(() => {
+      const now = performance.now()
+      if (document.hidden || ghost.on || !isRevealing()) return
+      if (now - mouse.last > 5000 && now - ghost.end > 7000) beginGhost(now)
+    }, 700)
 
-    const root = document.documentElement
+
     let running = false
     let raf = 0
     let quiet = 0
+    const trail = []
+    let frameNo = 0
 
     const start = () => {
       running = true
       quiet = 0
-      root.classList.add('smear-live')
       raf = requestAnimationFrame(frame)
     }
 
     const stop = () => {
       running = false
       cancelAnimationFrame(raf)
-      root.classList.remove('smear-live')
       for (const t of [fA, fB]) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb)
         gl.clear(gl.COLOR_BUFFER_BIT)
@@ -487,11 +594,23 @@ export default function SmearInk() {
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.clear(gl.COLOR_BUFFER_BIT)
       mouse.moved = false
+      trail.length = 0
+      textKey = ''
+      elemKey = ''
     }
 
     const t0 = performance.now()
     const frame = (now) => {
       if (!running) return
+      if (ghost.on) {
+        const t = (now - ghost.t0) / ghost.dur
+        if (t >= 1) { ghost.on = false; ghost.end = now }
+        else {
+          const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+          mouse.x = ghost.x0 + (ghost.x1 - ghost.x0) * e
+          mouse.y = H - (ghost.y + Math.sin(t * Math.PI * 2) * ghost.amp)
+        }
+      }
       // ── Field step ──
       const dx = mouse.x - mouse.px
       const dy = mouse.y - mouse.py
@@ -514,15 +633,59 @@ export default function SmearInk() {
       mouse.px = mouse.x
       mouse.py = mouse.y
 
-      // ── Text layer ──
-      drawTextLayer(tctx, W, H)
-      gl.bindTexture(gl.TEXTURE_2D, textTex)
+      // Everything happens where the cursor went in the last ~1.2 s:
+      // a box round that path, and nothing outside it
+      trail.push({ x: mouse.x, y: H - mouse.y, t: now, r: 70 + Math.min(speed, 60) * 2.6 })
+      while (trail.length && now - trail[0].t > 1200) trail.shift()
+      const area = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+      for (const p of trail) {
+        area.left = Math.min(area.left, p.x - p.r); area.right = Math.max(area.right, p.x + p.r)
+        area.top = Math.min(area.top, p.y - p.r); area.bottom = Math.max(area.bottom, p.y + p.r)
+      }
+      area.left = Math.max(0, Math.floor(area.left)); area.top = Math.max(0, Math.floor(area.top))
+      area.right = Math.min(W, Math.ceil(area.right)); area.bottom = Math.min(H, Math.ceil(area.bottom))
+      const live = area.right > area.left && area.bottom > area.top
+      const G = 160
+      const box = {
+        left: Math.max(0, Math.floor(area.left / G) * G),
+        top: Math.max(0, Math.floor(area.top / G) * G),
+        right: Math.min(W, Math.ceil(area.right / G) * G),
+        bottom: Math.min(H, Math.ceil(area.bottom / G) * G),
+      }
+      const sy = window.scrollY
+      still = Math.abs(sy - lastSY) > 0.5 ? 0 : still + 1
+      lastSY = sy
+      const scrolling = still < 4
+      const key = `${box.left},${box.top},${box.right},${box.bottom}`
+      // a layer drawn at another scroll position is stale once the page rests
+      const settledT = !scrolling && Math.abs(sy - textS) > 0.5
+      const settledE = !scrolling && Math.abs(sy - elemS) > 0.5
+
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textCanvas)
-      drawElementLayer(ectx, W, H, skip, now)
-      gl.bindTexture(gl.TEXTURE_2D, elemTex)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, elemCanvas)
+      if (live) {
+        sinceText++
+        sinceElem++
+        if (textKey === '' || (!scrolling && (key !== textKey || sinceText >= 8 || settledT))) {
+          textKey = key
+          sinceText = 0
+          textS = sy
+          textL = fitLayer(textCanvas, tctx, box)
+          drawTextLayer(tctx, W, H, box)
+          gl.bindTexture(gl.TEXTURE_2D, textTex)
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textCanvas)
+        }
+        // The ink-world copies of the tanuki, covers and icons
+        if (elemKey === '' || (!scrolling && (key !== elemKey || sinceElem >= 4 || settledE))) {
+          elemKey = key
+          sinceElem = 0
+          elemS = sy
+          elemL = fitLayer(elemCanvas, ectx, box)
+          drawElementLayer(ectx, W, H, skip, now, box)
+          gl.bindTexture(gl.TEXTURE_2D, elemTex)
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, elemCanvas)
+        }
+      }
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
 
@@ -541,12 +704,21 @@ export default function SmearInk() {
       gl.uniform1i(progComp.u.uElems, 2)
       gl.activeTexture(gl.TEXTURE0)
       gl.uniform2f(progComp.u.uRes, W, H)
+      gl.uniform4f(progComp.u.uTL, textL[0], textL[1] - (sy - textS), textL[2], textL[3])
+      gl.uniform4f(progComp.u.uEL, elemL[0], elemL[1] - (sy - elemS), elemL[2], elemL[3])
       gl.uniform1f(progComp.u.uTime, (now - t0) / 1000)
       gl.clear(gl.COLOR_BUFFER_BIT)
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      if (live) {
+        // Only the box gets shaded
+        gl.enable(gl.SCISSOR_TEST)
+        gl.scissor(Math.floor(area.left * dpr), Math.floor((H - area.bottom) * dpr),
+          Math.ceil((area.right - area.left) * dpr), Math.ceil((area.bottom - area.top) * dpr))
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        gl.disable(gl.SCISSOR_TEST)
+      }
 
       // Hand the page back once the ink has had ~2.5 s to fade out
-      quiet = speed > 0.5 ? 0 : quiet + 1
+      quiet = speed > 0.5 || ghost.on ? 0 : quiet + 1
       if (quiet > 70) { stop(); return }
       raf = requestAnimationFrame(frame)
     }
@@ -558,6 +730,7 @@ export default function SmearInk() {
       stop()
       window.removeEventListener('resize', resize)
       window.removeEventListener('pointermove', onMove)
+      clearInterval(idleTimer)
       document.removeEventListener('visibilitychange', onVis)
       // Free what we made, but keep the context: React's dev double-mount
       // reuses this canvas, and a lost context breaks it for good

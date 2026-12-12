@@ -1,6 +1,7 @@
 import { useRef, useEffect, Suspense, lazy } from 'react'
 import { motion, useScroll, useTransform } from 'framer-motion'
 import WindText from './WindText'
+import RollText from './RollText'
 import KanjiStrokes from './KanjiStrokes'
 import { setTanukiHappy } from './tanukiMood'
 import { useRevealing } from './intro'
@@ -60,17 +61,17 @@ export default function Hero() {
   }, [go])
 
   return (
-    <header ref={ref} className="relative z-10 min-h-[90vh] flex flex-col items-center justify-center">
+    <header ref={ref} className="relative z-10 min-h-[100svh] flex flex-col">
       <motion.div
         style={{ y, opacity }}
-        className="w-full max-w-5xl mx-auto px-6 sm:px-8 text-center"
+        className="flex-1 w-full flex flex-col px-5 sm:px-10 lg:px-14 pt-8 sm:pt-10 pb-[200px] sm:pb-12"
       >
         {/* Kanji label — stroke-by-stroke calligraphy cycle */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={go ? { opacity: 1 } : undefined}
           transition={{ duration: 2.5, ease: [0.22, 1, 0.36, 1] }}
-          className="mb-10"
+          className="self-start"
         >
           <KanjiStrokes
             rhythmRef={rhythmRef}
@@ -81,15 +82,15 @@ export default function Hero() {
         {/* Main title — WindText with living ink + spring orbits */}
         <motion.div
           ref={titleRef}
-          className="mb-6"
-          style={{ transform: 'translateY(18px) skewX(-7deg) scale(0.9, 1.16)', transformOrigin: '50% 100%' }}
+          className="my-auto py-6"
+          style={{ transform: 'translateY(18px) skewX(-7deg) scale(0.9, 1.16)', transformOrigin: '0% 100%' }}
           initial={{ opacity: 0 }}
           animate={go ? { opacity: 1 } : undefined}
           transition={{ duration: 0.35, delay: 0.2, ease: 'easeOut' }}
         >
           <WindText
             as="h1"
-            className="text-7xl sm:text-9xl lg:text-[11rem] heading-accent"
+            className="text-[26.5vw] leading-[0.82] tracking-[-0.045em] heading-accent whitespace-nowrap"
             alive
             rhythmRef={rhythmRef}
           >
@@ -103,7 +104,7 @@ export default function Hero() {
           animate={go ? { opacity: 1 } : undefined}
           transition={{ duration: 1, delay: 0.9 }}
           data-smear=""
-          className="text-lg sm:text-xl text-[var(--text-body)] mb-12 leading-relaxed max-w-md mx-auto font-light"
+          className="text-2xl sm:text-3xl lg:text-4xl text-[var(--text)] mb-8 leading-[1.15] tracking-[-0.02em] max-w-[15ch] sm:max-w-[22ch]"
         >
           Apps, web tools, and small hardware.
         </motion.p>
@@ -113,20 +114,20 @@ export default function Hero() {
           initial={{ opacity: 0 }}
           animate={go ? { opacity: 1 } : undefined}
           transition={{ duration: 0.8, delay: 1.1 }}
-          className="flex items-center justify-center gap-6 flex-wrap"
+          className="flex items-center gap-4 flex-wrap"
         >
           <motion.a
             href="#projects"
-            className="btn-primary"
+            className="btn-primary roll-host"
             whileHover={{ y: -2 }}
             whileTap={{ y: 1, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 400, damping: 15 }}
           >
-            <span>Projects</span>
+            <RollText>Projects</RollText>
           </motion.a>
           <motion.a
             href="#contact"
-            className="btn-secondary"
+            className="btn-secondary roll-host"
             onMouseEnter={() => setTanukiHappy(true)}
             onMouseLeave={() => setTanukiHappy(false)}
             onFocus={() => setTanukiHappy(true)}
@@ -135,7 +136,7 @@ export default function Hero() {
             whileTap={{ y: 1, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 400, damping: 15 }}
           >
-            Contact
+            <RollText>Contact</RollText>
           </motion.a>
         </motion.div>
       </motion.div>
